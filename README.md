@@ -9,8 +9,9 @@ A little collection of mobile browser games I made for my kids and me. AI genera
 | [Pool](https://play.craigchandler.xyz/pool/) | 2 | Take turns on one device and finish with the black ball. |
 | [Railshift](https://play.craigchandler.xyz/railshift/) | 1 | Clear the red engine’s path through 40 South Australian rail yards. |
 | [Southbound](https://play.craigchandler.xyz/southbound/) | 1 | Dispatch trucks, balance cash and deliver orders across 20 freight jobs. |
+| [Turbo Tide](https://play.craigchandler.xyz/turbo-tide/) | 1 | Steer a jet ski past rocks, jump ramps and collect six bolts for a turbo boost. |
 
-Save the arcade to your home screen for quick access. Favourites, Railshift moves and Southbound plans stay in the current browser. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
+Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans and Turbo Tide high scores stay in the current browser. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
 
 ## Run locally
 

@@ -20,5 +20,12 @@
     "category": "Strategy",
     "players": 1,
     "cover": "cover.webp"
+  },
+  {
+    "id": "turbo-tide",
+    "title": "Turbo Tide",
+    "category": "Arcade",
+    "players": 1,
+    "cover": "cover.webp"
   }
 ]
