@@ -1,0 +1,16 @@
+{
+  "name": "Craig’s Arcade",
+  "short_name": "Arcade",
+  "id": "./",
+  "scope": "./",
+  "start_url": "./",
+  "description": "A pocket arcade by Craig Chandler",
+  "display": "standalone",
+  "background_color": "#101025",
+  "theme_color": "#17113c",
+  "icons": [
+    {"src":"assets/icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"assets/icon-512.png","sizes":"512x512","type":"image/png"},
+    {"src":"assets/arcade.svg","sizes":"any","type":"image/svg+xml"}
+  ]
+}

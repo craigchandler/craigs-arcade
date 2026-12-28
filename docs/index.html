@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Play Pool, clear railway yards in Railshift or run a freight fleet in Southbound. A pocket arcade by Craig Chandler.">
+  <meta name="theme-color" content="#17113c">
+  <meta name="apple-mobile-web-app-title" content="Arcade">
+  <title>Craig’s Arcade</title>
+  <link rel="icon" href="assets/arcade.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="assets/hills.webp" as="image">
+  <link rel="preload" href="assets/dm-700.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="arcade.css">
+  <script src="arcade.js" defer></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="gamepad" viewBox="0 0 24 24">
+      <path d="M8.3 5.5c1.6 0 2.3.6 3.7.6s2.1-.6 3.7-.6c3.3 0 4.9 2.9 5.8 7 .9 4.3.7 6.3-1.6 6.3-1.6 0-2.7-1.7-4.4-3.4h-7c-1.7 1.7-2.8 3.4-4.4 3.4-2.3 0-2.5-2-1.6-6.3.9-4.1 2.5-7 5.8-7Z"/>
+      <path d="M6.1 10.7h4m-2-2v4m6.7-1.1h.15m2.3-2h.15"/>
+    </symbol>
+    <symbol id="heart" viewBox="0 0 24 24">
+      <path d="M20.1 5.6a5.5 5.5 0 0 0-7.7 0l-.4.4-.4-.4a5.5 5.5 0 0 0-7.7 7.8L12 21l8.1-7.6a5.5 5.5 0 0 0 0-7.8Z"/>
+    </symbol>
+    <symbol id="die" viewBox="0 0 24 24">
+      <g transform="rotate(15 12 12)"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path stroke-width="2.75" d="M8 8h.01M12 12h.01M16 16h.01M8 16h.01M16 8h.01"/></g>
+    </symbol>
+    <symbol id="solo" viewBox="0 0 24 24">
+      <circle cx="12" cy="7" r="4"/><path d="M4.5 21v-1a6 6 0 0 1 6-6h3a6 6 0 0 1 6 6v1"/>
+    </symbol>
+    <symbol id="group" viewBox="0 0 24 24">
+      <circle cx="9" cy="7.5" r="3.75"/><path d="M2 20.5v-.75c0-3 2.3-5 5.6-5h2.8c3.3 0 5.6 2 5.6 5v.75M16 4a3.75 3.75 0 0 1 0 7.1M18 15c2.5.4 4 2 4 4.5v1"/>
+    </symbol>
+    <symbol id="info" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9.25"/><path d="M12 11v5m0-9v.1"/>
+    </symbol>
+    <symbol id="phone" viewBox="0 0 24 24">
+      <rect x="5.5" y="2" width="13" height="20" rx="2.6"/><path d="M12 7v6m-3-3h6m-4 8h2"/>
+    </symbol>
+    <symbol id="play" viewBox="0 0 24 24">
+      <path stroke="none" fill="currentColor" d="M5 4.8A2 2 0 0 1 8.1 3l12.2 7.2a2.07 2.07 0 0 1 0 3.6L8.1 21A2 2 0 0 1 5 19.2Z"/>
+    </symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+
+  <header class="hills">
+    <h1>
+      <img class="pad" width="102" height="60" src="assets/arcade.svg" alt="">
+      <img width="717" height="96" class="title" src="assets/title.svg" alt="Craig’s Arcade">
+    </h1>
+  </header>
+
+  <main>
+    <div class="toolbar">
+      <div class="filters" role="group" aria-label="Show games">
+        <button id="all" aria-pressed="true" aria-controls="games"><svg class="icon" aria-hidden="true"><use href="#gamepad"/></svg>All games</button>
+        <button id="favourites" aria-pressed="false" aria-controls="games"><svg class="icon" aria-hidden="true"><use href="#heart"/></svg>Favourites</button>
+      </div>
+      <button id="random" aria-label="Surprise me" title="Play a random game" disabled><svg class="icon" aria-hidden="true"><use href="#die"/></svg><span>Surprise me</span></button>
+    </div>
+    <div id="games" aria-label="Games" role="list"></div>
+    <div id="empty" hidden>
+      <svg class="icon" aria-hidden="true"><use href="#heart"/></svg>
+      <h2>No favourites yet</h2>
+      <p>Tap the heart on a game to keep it here.</p>
+      <button class="action" id="browse">Browse games</button>
+    </div>
+    <p id="error" hidden>Couldn’t load the games. <a href="./">Try again</a></p>
+    <noscript><p>Turn on JavaScript to load the games.</p></noscript>
+    <p class="sr" id="announcement" role="status"></p>
+    <p hidden id="notice">Favourites will only last until you leave this page. Allow browser storage to keep them.</p>
+  </main>
+
+  <template id="card">
+    <article class="card" role="listitem">
+      <a class="launch">
+        <div class="art"><img alt="" width="800" height="400"></div>
+        <div class="caption">
+          <div class="details">
+            <h2></h2>
+            <p class="meta">
+              <svg class="icon" aria-hidden="true"><use/></svg>
+              <span class="players"></span>
+              <span class="dot" aria-hidden="true"></span>
+              <span class="category"></span>
+            </p>
+          </div>
+          <span class="action"><svg class="icon" aria-hidden="true"><use href="#play"/></svg>Play</span>
+        </div>
+      </a>
+      <button class="save" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#heart"/></svg></button>
+    </article>
+  </template>
+
+  <footer>
+    <button id="about"><svg class="icon" aria-hidden="true"><use href="#info"/></svg>About the arcade</button>
+    <button id="install"><svg class="icon" aria-hidden="true"><use href="#phone"/></svg>Add to home screen</button>
+  </footer>
+
+  <dialog id="about-info" aria-labelledby="about-title">
+    <form method="dialog"><button aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></form>
+    <img class="mini" src="assets/arcade.svg" alt="" width="68" height="40">
+    <h2 id="about-title">Craig’s Arcade</h2>
+    <p>I’m Craig Chandler. I made these games for my kids and me to play together. AI generated the code, and I playtested the games and asked for changes.</p>
+    <p>Pass one device between two players for Pool. Slide carriages to free the red engine in 40 Railshift puzzles. In Southbound, plan truck routes and manage cash across 20 freight jobs.</p>
+    <p>Return here from the Pool menu, Railshift settings or Southbound’s job list. This browser remembers your favourites and saves your progress in Railshift and Southbound. Leaving Pool ends the current rack.</p>
+  </dialog>
+
+  <dialog id="install-info" aria-labelledby="install-title">
+    <form method="dialog"><button aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#close"/></svg></button></form>
+    <img class="mini" src="assets/arcade.svg" alt="" width="68" height="40">
+    <h2 id="install-title">Add to home screen</h2>
+    <p>Save one shortcut for the whole arcade. New games appear when you open it online.</p>
+    <p><strong>Android</strong><br>Open this page in Chrome, tap the three dots and choose <b>Add to Home screen</b> or <b>Install app</b>.</p>
+    <p><strong>iPhone or iPad</strong><br>In Safari, tap Share, choose <b>Add to Home Screen</b> and tap <b>Add</b>.</p>
+    <p><strong>Desktop</strong><br>Bookmark this page or use the install option in your browser if available.</p>
+  </dialog>
+</body>
+</html>

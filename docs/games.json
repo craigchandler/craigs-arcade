@@ -1,0 +1,24 @@
+[
+  {
+    "id": "pool",
+    "title": "Pool",
+    "players": 2,
+    "category": "Sports",
+    "cover": "cover.webp",
+    "assets": ["audio/ball.wav", "audio/cue.wav", "audio/cushion.wav", "audio/pocket.wav"]
+  },
+  {
+    "id": "railshift",
+    "title": "Railshift",
+    "players": 1,
+    "category": "Puzzle",
+    "cover": "cover.webp"
+  },
+  {
+    "id": "southbound",
+    "title": "Southbound",
+    "category": "Strategy",
+    "players": 1,
+    "cover": "cover.webp"
+  }
+]
