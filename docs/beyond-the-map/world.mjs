@@ -1,4 +1,4 @@
-import { biomes, upgrades } from './data.mjs';
+import { biomes, upgrades, campLoot, loot } from './data.mjs';
 
 import { skyFor, guardians } from './atlas.mjs';
 
@@ -263,6 +263,21 @@ export function generate(seed, tutorial = true, unlocked = false) {
     }
   }
   if (weather==='fog') for (const r of rooms.filter(r=>r.stone)) enrich('light',{x:r.x+1,y:r.y});
+
+  // Keep the original placement rolls and terrain stream intact. Apply the
+  // same distance curve to trail finds, ordinary clearings and guarded caches.
+  const rollGem = randomSource(seed ^ 0x518ca7);
+  for (const item of items) {
+    const {value,relic,mineral} = loot[item.kind];
+    if (!value || relic) continue;
+    const metres = distance(item,camp);
+    if (mineral && metres >= campLoot.eventDistance) continue;
+    const band = campLoot.bands.find(b => metres < b.until);
+    if (!band) continue;
+    const roll = rollGem();
+    item.kind = roll < band.amber ? 'amber' : roll < band.amber + band.ore ? 'ore' : 'jade';
+  }
+
   // The observatory lies beyond all three regions. Its gate only opens
   // on a new expedition after the three seals are in the journal.
   const north=rooms[77];
@@ -295,7 +310,7 @@ export function generate(seed, tutorial = true, unlocked = false) {
   const sample = kind => tutorial ? kind : 'spark';
   place(sample('ore'), x - 4.18, y + 0.24);
   place(sample('amber'), x + 4.18, y + 0.45);
-  place(sample('jade'), x, y - 5);
+  place(sample('amber'), x, y - 5);
   place(sample('amber'), x + 0.4, y + 5);
   const accessible = items.filter(it=>ground[index(it.x,it.y)]!==FLOOD);
   return { ground, items:accessible, enemies, rooms, vaults, weather, bosses, shortcuts, flooded };

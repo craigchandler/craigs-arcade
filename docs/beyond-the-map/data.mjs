@@ -17,6 +17,16 @@ export const biomes = [
     note: 'Vents glow before they erupt. Cross after the flames die down.' }
 ];
 
+// Distance from the tent in metres. Beyond the last band use normal biome loot.
+export const campLoot = {
+  eventDistance: 40,
+  bands: [
+    { until: 24, amber: 0.82, ore: 0.18 },
+    { until: 40, amber: 0.65, ore: 0.30 },
+    { until: 56, amber: 0.45, ore: 0.35 }
+  ]
+};
+
 export const hazards = {
   briar: { snare: 0.52, damage: 1 },
   mud: { slow: 0.43, drain: 2 },

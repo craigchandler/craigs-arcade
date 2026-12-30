@@ -4,7 +4,7 @@ export const skies = {
   clear: {name:'Clear skies', note:'Open trails and ordinary patrols. Look for the turquoise waystone.'},
   migration: {name:'Great migration', note:'Hunting packs roam together. Look for treasure in the clearings they left behind.'},
   gold: {name:'Gold rush', note:'Rich gold veins have drawn extra elite guards. Counter a gold-crested foe for a nugget.'},
-  fog: {name:'Ghost fog', note:'The fog hides distant paths. Look for rare ghost lights at waystones.'},
+  fog: {name:'Ghost fog', note:'The fog hides distant paths. Look for rare ghost lights at distant waystones.'},
   flood: {name:'Flash flood', note:'Water cuts across side trails. Find a dry route or build a bridge with an Engineer.'},
   moon: {name:'Blood moon', note:'More gold-crested elites attack twice. Gems and relics sell for 25% more at camp.'}
 };

@@ -77,7 +77,7 @@ test('every skill is attainable and every three-skill loadout has room for all s
 
 test('starter samples cannot be farmed for their original value', () => {
   const save = profile();
-  for (const expected of [9,1,1]) {
+  for (const expected of [4,1,1]) {
     const r = createRun(42,save);
     for (let i=0;i<100;i++) step(r,{x:0,y:-1});
     for (let i=0;i<100;i++) step(r,{x:0,y:1});

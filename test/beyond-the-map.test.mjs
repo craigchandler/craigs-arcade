@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createRun, profile, purchase, step, settle, choose, homeRoute, capacity, speed,
   MAX_HP, STEP, value } from '../docs/beyond-the-map/simulation.mjs';
 import { generate, PATH, WOOD, W, H, camp, index, distance, open, SECRET, GAP, VINES } from '../docs/beyond-the-map/world.mjs';
-import { monsters, upgrades } from '../docs/beyond-the-map/data.mjs';
+import { monsters, upgrades, loot } from '../docs/beyond-the-map/data.mjs';
 
 const at = p => index(p.x, p.y);
 const neighbours = i => [i+1, i-1, i-W, i+W];
@@ -42,6 +42,28 @@ test('repeatable seeds, connected trails, optional equipment and hidden entrance
       assert.equal(rope(v),v.tile !== VINES);
     }
   }
+});
+
+test('high-value gems become more common with distance, including on event seeds', () => {
+  const bands = [24,40,56,72].map(until => ({until, total:0, valuable:0}));
+  for (let seed=0;seed<120;seed++) {
+    const {items}=generate(seed,seed%2===0);
+    for (const item of items) {
+      const info=loot[item.kind];
+      if (info.relic || info.effect || info.refresh) continue;
+      const metres=distance(item,camp);
+      const band=bands.find(b=>metres<b.until);
+      if (!band) continue;
+      if (info.mineral) assert.ok(metres>=40);
+      band.total++;
+      if (info.value>=loot.jade.value) band.valuable++;
+    }
+  }
+  const [near,middle,outer,deep]=bands.map(b=>b.valuable/b.total);
+  assert.equal(near,0);
+  assert.ok(middle>0 && middle<0.1);
+  assert.ok(outer>middle && outer<deep);
+  assert.ok(deep>0.3);
 });
 
 test('movement is normalised, camp is safe and the return path stays on explored ground', () => {
@@ -152,6 +174,7 @@ test('a late expedition can still bring all three seals back together', () => {
 test('a campaign funds new equipment and training from earned coins across reloads', () => {
   let save = profile();
   const trips = [
+    [42,'short',[]],
     [3321,['leaf'],['boots','rush']],
     [16,['leaf'],['blade']],
     [17,['leaf'],['flask','boots','glove']],
@@ -166,7 +189,7 @@ test('a campaign funds new equipment and training from earned coins across reloa
     for (const id of plan) assert.ok(purchase(save,id));
     save = profile(JSON.parse(JSON.stringify(save)));
   }
-  assert.equal(save.trips,7);
+  assert.equal(save.trips,trips.length);
   assert.equal(save.practice.rush,5);
   assert.equal(save.levels.flask,7);
   assert.equal(save.loadout.travel,'rush');

@@ -30,7 +30,9 @@ Open [the local prototype](http://127.0.0.1:8080/beyond-the-map/). Drag to move 
 
 The illustrated panel at camp shows the forecast and the automatic contract for this seed. Tap it for the conditions, objective, reward and base buildings. Start walking to depart. Open the map to point the compass at a particular seal. After banking the Leaf seal, the map can also guide you to cursed instruments. Pause, the journal and other panels stop the clock.
 
-Start with 45 seconds and 12 pack slots. A partial haul is worth banking. Berries restore one heart and four seconds. A seal restores eight seconds and opens blue return gates. Bring it home to record it. The four starter gems by camp become one-coin dash sparks after the first trip. Leaving the page ends the current expedition.
+Start with 45 seconds and 12 pack slots. A partial haul is worth banking. Berries restore one heart and four seconds. A seal restores eight seconds and opens blue return gates. Bring it home to record it. Near camp, look for amber and sky ore. Jade starts appearing at 24 m and becomes more common farther out. Look for deposits of sun gold and ghost lights from 40 m. The four starter gems by camp become one-coin dash sparks after the first trip. Leaving the page ends the current expedition.
+
+At camp, choose **Pause → Reset character** to start again. Confirming erases this game’s progress in the current browser and keeps the sound setting. Other arcade saves are unaffected.
 
 Choose **Pause → Choose a seed** at camp to repeat a route. Terrain, weather, enemies and loot use the seed. Equipment, journal progress and the first-trip tutorial can affect what you see and what contracts are available.
 

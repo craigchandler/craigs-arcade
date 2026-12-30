@@ -15,12 +15,16 @@ const input = { x:0, y:0, dash:false };
 const setText = (el,text) => {
   if (el.textContent !== String(text)) el.textContent = text;
 };
-let save, storageOK = true;
+let save, storageOK = true, sessionOnly = false;
 try { save = readSave(JSON.parse(localStorage.getItem(storageKey))); }
 catch { save = profile(); }
-function persist() {
-  try { localStorage.setItem(storageKey,JSON.stringify(save)); }
-  catch { storageOK = false; }
+function persist(data = save) {
+  if (sessionOnly) return false;
+  try {
+    localStorage.setItem(storageKey,JSON.stringify(data));
+    storageOK = true;
+  } catch { storageOK = false; }
+  return storageOK;
 }
 persist();
 const nextSeed = () => Math.floor(Math.random()*1000000);
@@ -179,7 +183,7 @@ function show(name) {
   screen = name;
   const titles = { paths:'Specialisations', brief:skies[run.weather].name, cursed:'A cursed find', pause:'Paused', shop:'Camp upgrades', journal:'Field journal', map:'Expedition map',
     bag:'Rucksack', choice:'Choose a blessing', end:result?.safe ? 'Back at camp' : 'Rescued',
-    quit:'End expedition?', seed:'Choose a seed' };
+    quit:'End expedition?', seed:'Choose a seed', reset:'Reset character?' };
   $('heading').textContent = titles[name];
   sheet.classList.toggle('workshop',name === 'shop' || name==='paths');
   $('wallet').hidden = name !== 'shop' && name !== 'paths';
@@ -202,7 +206,18 @@ function show(name) {
       '<small>Seed ' + run.seed + ' · Expedition ' + (save.trips+1) + ' · Best haul ' + save.best + '</small>' +
       button('brief',skies[run.weather].name+' · '+run.contract.name)+
       button('sound','Sound ' + (save.muted ? 'off' : 'on')) +
-      (run.active ? button('quit','End expedition') : button('seed','Choose a seed'));
+      (run.active ? button('quit','End expedition') :
+        button('seed','Choose a seed') + button('reset','Reset character','panel reset'));
+  }
+  if (name === 'reset') {
+    html = row('Current character','Trips · ' + save.trips + ' &nbsp; Finds · ' + save.known.length,money(save.bank)) +
+      '<p>Start again with ' + startingTime(0) + ' seconds of supplies and an empty ' + packSize(0) + '-slot pack.</p>' +
+      '<p>This clears all Beyond the Map progress, including coins, upgrades and discoveries. ' +
+      'Sound settings and other games stay unchanged.</p>' +
+      (storageOK ? '<p><strong>This cannot be undone.</strong></p>' :
+        '<p>Unable to save a reset. You can restart this session only. Stored progress may return on reload.</p>') +
+      button('pause','Keep character','pale') +
+      button('confirm-reset',storageOK ? 'Erase progress and start again' : 'Restart this session','panel reset');
   }
   if (name === 'seed') {
     html = '<p>Replay a world with the same terrain, treasures and monsters.</p>' +
@@ -242,7 +257,7 @@ function show(name) {
         'Grants a blessing for one expedition' : (info.relic ? 'Relic' : 'Resource') + ' · ' + info.value + ' coins' + (info.seal ? ' · +' + info.seconds + 's' : '');
       const clue = { bell:'Haunted cache in Fernwood',lyre:'Haunted cache in Mirewater',horn:'Haunted cache in Cinder Ridge',
         star:'Defeat the Astronomer in the Observatory',antler:'Defeat the Briar King',conch:'Defeat Tideclaw',
-        plume:'Defeat Pyrelark',light:'Visit a waystone in fog',gold:'Counter a gold-crested foe',crown:'Walk through sparkling leaves', moon:'Cut vines with the machete', pearl:'Cross a broken span with rope' };
+        plume:'Defeat Pyrelark',light:'Visit a distant waystone in fog',gold:'Counter a gold-crested foe',crown:'Walk through sparkling leaves', moon:'Cut vines with the machete', pearl:'Cross a broken span with rope' };
       html += known.has(id) ? row(info.name,note) : row(info.relic ? 'Lost relic' : 'Unknown find',clue[id] || 'Keep exploring');
     }
   }
@@ -282,7 +297,7 @@ function show(name) {
       button('upgrade','Upgrades · ' + save.bank + ' coins','gold') + button('random','New expedition','pale') + button('again','Replay this seed');
   }
   if (run.active && !run.outcome && name !== 'choice' && name!=='cursed') html += '<small>Leaving for the arcade ends this trip. Bank your loot at camp first.</small>';
-  if (!storageOK) html += '<p>Storage unavailable. Progress will last until this page closes.</p>';
+  if (!storageOK && name !== 'reset') html += '<p>Storage unavailable. Progress will last until this page closes.</p>';
   content.innerHTML = html;
   decorate(content);
   paintCards(content,run);
@@ -290,6 +305,7 @@ function show(name) {
   if (name === 'seed') $('seedForm').onsubmit = e => { e.preventDefault(); fresh(Number($('seed').value)); };
   if (!sheet.open) sheet.showModal();
   sheet.scrollTop = 0;
+  if (name === 'reset') content.querySelector('[data-action="pause"]').focus({preventScroll:true});
 }
 function finish() {
   result = settle(run,save);
@@ -298,6 +314,7 @@ function finish() {
   show('end');
 }
 function dismiss() {
+  if (screen === 'reset') return show('pause');
   if (!['choice','end','cursed'].includes(screen)) close();
 }
 $('close').onclick = dismiss;
@@ -350,6 +367,19 @@ content.onclick = e => {
     return;
   }
   const action = el.dataset.action || '';
+  if (action === 'confirm-reset') {
+    if (screen !== 'reset' || run.active) return;
+    const starter = profile({muted:save.muted});
+    // Keep the current character if saving failed. A temporary restart
+    // requires its own explicit confirmation.
+    if (storageOK && !persist(starter)) return show('reset');
+    sessionOnly = !storageOK;
+    save = starter;
+    tab = 'gear';
+    result = undefined;
+    fresh(nextSeed());
+    return;
+  }
   if (action==='accept'||action==='decline') {
     decideRelic(run,action==='accept');
     close();
