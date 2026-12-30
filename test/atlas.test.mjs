@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, step, decideRelic, homeRoute } from '../docs/beyond-the-map/simulation.mjs';
 import { settle, profile, readSave, appraisal, capacity } from '../docs/beyond-the-map/progress.mjs';
-import { skies, guardians, learn, specialise, buildings, paths, fees, cargo, completeAtlas } from '../docs/beyond-the-map/atlas.mjs';
+import { skies, skyFor, contractFor, suggestedSeed, guardians, learn, specialise, buildings, paths, fees, cargo, completeAtlas } from '../docs/beyond-the-map/atlas.mjs';
 import { generate, open, index, camp, summit, W, PATH, FLOOD, BACKTRACK, BRIDGE } from '../docs/beyond-the-map/world.mjs';
 import { playTrip } from '../playtest/expedition.mjs';
 
@@ -51,6 +51,22 @@ test('event seeds repeat, keep an open trail and lock the observatory until all 
     if(world.weather==='moon') assert.ok(world.enemies.some(m=>m.elite));
   }
   assert.deepEqual(modes,new Set(Object.keys(skies)));
+});
+
+test('suggestions vary the weather and contract even when a new seal expands the job pool', () => {
+  const save=profile();
+  for (const seal of ['leaf','tide','sun']) {
+    const previous=profile(save);
+    save.known.push(seal);
+    for (const seed of [0,5,42,811,999999]) {
+      const last={weather:skyFor(seed),contract:contractFor(seed,previous)};
+      const next=suggestedSeed(seed,save,last);
+      assert.ok(next>=0 && next<1000000);
+      assert.notEqual(skyFor(next),last.weather);
+      assert.notEqual(contractFor(next,save).name,last.contract.name);
+      assert.equal(suggestedSeed(next,save,last),next);
+    }
+  }
 });
 
 test('contracts and Blood moon pay on safe return only, including after migration from v2',()=>{

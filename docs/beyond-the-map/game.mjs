@@ -1,6 +1,6 @@
 import { equip, requirement, readSave, skill, masteryGoals, practiceItems, startingTime, packSize, pickupReach, maxHealth, recovery, appraisal, tradeProgress } from './progress.mjs';
 import { biomes, monsters, upgrades, training, disciplines, loot, blessings } from './data.mjs';
-import { skies, guardians, paths, feats, patterns, learn, specialise } from './atlas.mjs';
+import { skies, suggestedSeed, contractFor, guardians, paths, feats, patterns, learn, specialise } from './atlas.mjs';
 import { paintCards, placard, briefing, fieldNotes, branches } from './almanac.mjs';
 import { summit, distance } from './world.mjs';
 import { decideRelic, STEP, dashLimit, profile, purchase, settle, step, createRun, value, capacity, choose, cooldown, speed, homeRoute, journalKeys } from './simulation.mjs';
@@ -170,6 +170,17 @@ function recoveryText() {
   return Math.round(recovery(run)*100) + '% of the haul' + (appraisal(run).bonus ? ' before trade bonuses' : '');
 }
 
+function upgradeLabel() {
+  const label = 'Upgrades · ' + save.bank + ' coins';
+  const gear = Object.entries(upgrades)
+    .filter(([id,def]) => save.levels[id] < def.costs.length && !requirement(save,id))
+    .map(([id,def]) => ({name:def.name, price:def.costs[save.levels[id]]}))
+    .sort((a,b) => a.price - b.price);
+  const next = gear[0];
+  if (!next || save.bank >= next.price) return label;
+  return '<div>' + label + '<small>' + (next.price-save.bank) + ' more for ' + next.name + '</small></div>';
+}
+
 function goal() {
   const seals = biomes.filter(b => save.known.includes(b.seal));
   const target = biomes.find(b => !save.known.includes(b.seal));
@@ -279,6 +290,7 @@ function show(name) {
     for (const id of run.choice) html += button('choose-' + id,'<div>' + blessings[id].name + '<small>' + blessings[id].effect + '</small></div>','gold');
   }
   if (name === 'end') {
+    const job = contractFor(result.nextSeed,save);
     const reason = { supplies:'Out of supplies', rescue:'Rescue requested', briar:'Caught in briars', vent:'Caught in an eruption' };
     if (!result.safe) html = '<p>' + (reason[run.outcome] || 'Caught by ' + (monsters[run.outcome] || guardians[run.outcome]).name) + '. You kept ' + recoveryText() + ' and your notes.</p>';
     const relics = run.bag.filter(id => loot[id].relic).map(id => loot[id].name);
@@ -294,7 +306,9 @@ function show(name) {
       (result.unlocked.length ? row('New camp training',result.unlocked.map(id => training[id].name).join(' · ')) : '') +
       row(result.fresh.length + ' new journal entries',result.safe && relics.length ? relics.join(', ') : 'Best safe haul · ' + save.best) +
       '<p>' + goal() + '</p><small>Seed ' + run.seed + ' · ' + clock(run.time) + ' in the field</small>' +
-      button('upgrade','Upgrades · ' + save.bank + ' coins','gold') + button('random','New expedition','pale') + button('again','Replay this seed');
+      button('upgrade',upgradeLabel(),'gold') +
+      button('random','<div>New expedition<small>' + job.goal + ' · +' + job.coins + ' coins</small></div>','pale') +
+      button('again','Replay this seed');
   }
   if (run.active && !run.outcome && name !== 'choice' && name!=='cursed') html += '<small>Leaving for the arcade ends this trip. Bank your loot at camp first.</small>';
   if (!storageOK && name !== 'reset') html += '<p>Storage unavailable. Progress will last until this page closes.</p>';
@@ -309,6 +323,7 @@ function show(name) {
 }
 function finish() {
   result = settle(run,save);
+  result.nextSeed = suggestedSeed(nextSeed(),save,run);
   persist();
   sound(result.safe ? 'bank' : 'hit');
   show('end');
@@ -387,9 +402,9 @@ content.onclick = e => {
     choose(run,action.slice(7));
     close();
   } else if (action === 'resume') close();
-  else if (action === 'random') fresh(nextSeed());
+  else if (action === 'random') fresh(screen === 'end' ? result.nextSeed : nextSeed());
   else if (action === 'again') fresh(run.seed);
-  else if (action === 'upgrade') { fresh(nextSeed()); show('shop'); }
+  else if (action === 'upgrade') { fresh(result.nextSeed); show('shop'); }
   else if (action === 'track') { track = !track; close(); }
   else if (action === 'sound') {
     save.muted = !save.muted;

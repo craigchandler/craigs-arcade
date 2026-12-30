@@ -98,11 +98,13 @@ export const loot = {
   shrine: { name: 'Waystone', effect: 'blessing' }
 };
 
+// A full starter bag of amber funds one rank. Two short retreats can
+// also fund one, even after the tutorial gems turn into trail sparks.
 export const upgrades = {
-  boots: { name: 'Trail boots', speed: 0.02, costs: [12,18,29,41,55,72,90,115,145,180] },
-  flask: { name: 'Canteen', seconds: 5, costs: [9,17,25,36,49,58,67,76,85,94,103,112,121,130,139,148,157,166,175,184] },
-  glove: { name: 'Magnet', reach: 0.1, costs: [8,12,21,31,43,56,73,92,114,140] },
-  pack: { name: 'Rucksack', slots: 1, costs: [10,16,24,34,47,61,77,95,116,140] },
+  boots: { name: 'Trail boots', speed: 0.02, costs: [40,48,58,70,84,100,117,136,157,180] },
+  flask: { name: 'Canteen', seconds: 5, costs: [38,44,50,56,62,69,76,83,90,97,104,112,121,130,139,148,157,166,175,184] },
+  glove: { name: 'Magnet', reach: 0.1, costs: [34,40,47,55,64,75,88,103,120,140] },
+  pack: { name: 'Rucksack', slots: 1, costs: [36,42,49,57,66,77,90,105,122,140] },
   blade: { name: 'Machete', effect: 'Cut through vine gates into hidden groves', costs: [48], gate: 'vines', treasure: 'moon' },
   rope: { name: 'Climbing rope', effect: 'Cross broken spans to reach cliff vaults', costs: [92], gate: 'gap', treasure: 'pearl' }
 };

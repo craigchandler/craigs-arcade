@@ -3,13 +3,15 @@
 import { playTrip } from './expedition.mjs';
 import { randomSource } from '../docs/beyond-the-map/world.mjs';
 import { profile, purchase, readSave } from '../docs/beyond-the-map/progress.mjs';
-import { learn, completeAtlas } from '../docs/beyond-the-map/atlas.mjs';
+import { learn, completeAtlas, suggestedSeed } from '../docs/beyond-the-map/atlas.mjs';
 
 const rand=randomSource(64017);
 let save=profile();
 const summary=[];
+const purchases = s => s.owned.length + [...Object.values(s.levels), ...Object.values(s.branches)].reduce((a,b)=>a+b,0);
+let seed=Math.floor(rand()*1000000);
 for (let trip=1;trip<=48;trip++) {
-  const seed=Math.floor(rand()*1000000);
+  const before=purchases(save);
   let goal=trip<=2?'short':'full';
   if (trip>3) {
     if (!save.known.includes('leaf')) goal=['leaf'];
@@ -21,7 +23,6 @@ for (let trip=1;trip<=48;trip++) {
     else goal=[['antler','conch'],['leaf','tide','sun'],['plume'],['star']][trip%4];
   }
   const {r,result}=playTrip(save,seed,goal);
-  summary.push({trip,seed,goal:String(goal),outcome:r.outcome,earned:result.amount,seconds:Math.round(r.time),contract:!!result.contract});
   // Prioritise movement, then range and a trade skill. Spend spare change
   // on the pack, instruments and branch training.
   const raise=(id,n)=>{while(save.levels[id]<n && purchase(save,id)) { /* pay for each rank */ }};
@@ -44,6 +45,9 @@ for (let trip=1;trip<=48;trip++) {
   raise('glove',10);
   learn(save,'survivor');
   raise('pack',10);
+  summary.push({trip,seed,goal:String(goal),outcome:r.outcome,earned:result.amount,purchases:purchases(save)-before,
+    bank:save.bank,seconds:Math.round(r.time),contract:!!result.contract});
+  seed=suggestedSeed(Math.floor(rand()*1000000),save,r);
   save=readSave(JSON.parse(JSON.stringify(save)));
 }
 console.table(summary);

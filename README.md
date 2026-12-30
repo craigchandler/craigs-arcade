@@ -47,7 +47,9 @@ Choose **Pause → Choose a seed** at camp to repeat a route. Terrain, weather, 
 
 ### Choose your equipment and skills
 
-Open **Upgrades** at camp. Boots, magnet and rucksack each have ten ranks. The canteen has twenty. Bank one seal to pass the halfway point and a second distinct seal for the final fifth. The machete and climbing rope unlock optional vaults.
+Open **Upgrades** at camp. The first magnet, rucksack, canteen and boots cost 34, 36, 38 and 40 coins respectively. A 66-coin haul buys one of them with change for your next purchase. After a trip, **New expedition** offers a different contract and weather. You can shop before taking that offer or replay the previous seed instead.
+
+Boots, magnet and rucksack each have ten ranks. The canteen has twenty. Bank one seal to pass the halfway point and a second distinct seal for the final fifth. The machete and climbing rope unlock optional vaults.
 
 Discover and equip one skill each from Travel, Guard and Trade. Bank four treasures in a trip to train your equipped skills. Sparks don’t count. Each skill reaches rank two after two qualifying trips and rank three after five. Choose one specialisation alongside these skills. Explorer, Survivalist, Acrobat, Treasure hunter, Trapper and Engineer each have three linked techniques. Each purchase requires coins and an achievement. Swap freely at camp.
 
@@ -65,6 +67,7 @@ The game uses local ES modules. Edit `data.mjs` and `atlas.mjs` for definitions,
 
 - `node --test` checks connectivity, saves, movement, equipment gates, combat, techniques, trials and the finale.
 - `node playtest/balance.mjs` compares 15 objectives and builds over 36 seeds. The pilot knows the terrain and loot locations. It avoids hazards, dashes near enemies and takes short detours for berries on seal hunts. The direct route walks without dashing. Equipped skills in this comparison use their highest rank.
+- `node playtest/pacing.mjs` compares three purchase plans over eight trips each, turning back with eight items. It reports the time to the first purchase, upgrades bought and the longest stretch without a purchase.
 - `node playtest/campaign.mjs` plays 48 consecutive trips from an empty save, spends earned coins and reloads progression after each trip.
 
 Scripted trials help compare balance changes. They cannot measure human enjoyment, navigation in unfamiliar terrain or touch comfort on physical devices.

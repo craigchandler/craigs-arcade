@@ -102,8 +102,10 @@ export function expedition(seed,levels,careful,goals,loadout = {}) {
 
 export function playTrip(save,seed,goals,careful = true) {
   const r = createRun(seed,save);
-  if (goals === 'full' || goals === 'short') {
-    const target = goals === 'full' ? capacity(r) : 6;
+  // A number specifies the pack count to turn back at. Arrays specify destinations.
+  const target = goals === 'full' ? capacity(r) : goals === 'short' ? 6 : goals;
+  if (Number.isInteger(target)) {
+    assert.ok(target > 0 && target <= capacity(r));
     while (!r.outcome && r.bag.length < target) {
       const items = r.items.filter(it => !it.taken && !loot[it.kind].curse && loot[it.kind].value);
       follow(r,items,careful);

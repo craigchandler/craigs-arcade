@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createRun, profile, purchase, step, settle, choose, homeRoute, capacity, speed,
   MAX_HP, STEP, value } from '../docs/beyond-the-map/simulation.mjs';
 import { generate, PATH, WOOD, W, H, camp, index, distance, open, SECRET, GAP, VINES } from '../docs/beyond-the-map/world.mjs';
-import { monsters, upgrades, loot } from '../docs/beyond-the-map/data.mjs';
+import { monsters, upgrades, training, loot } from '../docs/beyond-the-map/data.mjs';
 
 const at = p => index(p.x, p.y);
 const neighbours = i => [i+1, i-1, i-W, i+W];
@@ -89,12 +89,14 @@ test('movement is normalised, camp is safe and the return path stays on explored
 });
 
 test('purchases affect subsequent expeditions and failure cannot erase banked progress', () => {
-  const save = profile({ bank:160, known:['sun','fake'], levels:{ boots:-1, pack:99, flask:'2' } });
+  const gear = ['boots','flask','pack','glove','blade'];
+  const budget = gear.reduce((sum,id) => sum+upgrades[id].costs[0],0) + 10;
+  const save = profile({ bank:budget, known:['sun','fake'], levels:{ boots:-1, pack:99, flask:'2' } });
   assert.deepEqual(save.known,['sun']);
   assert.equal(save.levels.pack,0);
   assert.equal(save.levels.boots,0);
   assert.equal(save.levels.flask,0);
-  for (const id of ['boots','flask','pack','glove','blade']) assert.ok(purchase(save,id));
+  for (const id of gear) assert.ok(purchase(save,id));
   assert.ok(!purchase(save,'blade'));
   assert.ok(!purchase(save,'rope'));
   const bank = save.bank;
@@ -171,16 +173,47 @@ test('a late expedition can still bring all three seals back together', () => {
   assert.ok(['leaf','tide','sun'].every(id => save.known.includes(id)));
 });
 
+test('a 66-coin amber run gives a choice of upgrades and cannot buy two', () => {
+  const {r,save,result} = expedition(24357,{},true,'full');
+  assert.ok(result.safe);
+  assert.equal(r.bag.filter(id => id === 'amber').length,10);
+  assert.equal(result.amount,66);
+  const options = [...Object.keys(upgrades), ...Object.keys(training)];
+  for (const first of options) {
+    const wallet = profile(save);
+    if (!purchase(wallet,first)) continue;
+    for (const second of options) assert.ok(!purchase(wallet,second),first + ' then ' + second);
+  }
+  for (const id of ['boots','flask','pack','glove','blade','rush','vest','insurance']) {
+    assert.ok(purchase(profile(save),id),id);
+  }
+  assert.ok(!purchase(save,'rope'));
+  assert.equal(save.bank,66);
+});
+
+test('two short retreats or one bag of amber can fund starter gear', () => {
+  const save = profile();
+  const first = playTrip(save,42,'short');
+  assert.ok(first.result.safe);
+  assert.ok(!purchase(save,'glove'));
+  const second = playTrip(save,811,'short');
+  assert.ok(second.result.safe);
+  assert.ok(purchase(save,'flask'));
+  for (const id of ['boots','flask','pack','glove']) {
+    assert.ok(purchase(profile({bank:capacity(first.r)*loot.amber.value}),id));
+  }
+});
+
 test('a campaign funds new equipment and training from earned coins across reloads', () => {
   let save = profile();
   const trips = [
     [42,'short',[]],
-    [3321,['leaf'],['boots','rush']],
-    [16,['leaf'],['blade']],
+    [3321,['leaf'],['rush']],
+    [16,['leaf'],['boots','blade']],
     [17,['leaf'],['flask','boots','glove']],
     [23,['leaf'],['flask','flask']],
-    [35,['leaf'],['flask','flask','flask']],
-    [29,['leaf'],['flask']],
+    [35,['leaf'],['flask','flask']],
+    [1482,['antler'],['flask','flask']],
     [31,['leaf','tide'],[]]
   ];
   for (const [seed,goals,plan] of trips) {
@@ -194,6 +227,7 @@ test('a campaign funds new equipment and training from earned coins across reloa
   assert.equal(save.levels.flask,7);
   assert.equal(save.loadout.travel,'rush');
   assert.equal(save.levels.boots,2);
+  assert.ok(save.known.includes('antler'));
   assert.ok(save.known.includes('tide'));
 });
 

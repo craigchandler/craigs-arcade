@@ -7,7 +7,7 @@ export const journalKeys = [...biomes.map(b => b.name), ...Object.keys(monsters)
 export const slots = [...new Set(Object.values(training).map(t => t.slot))];
 const validInt = (n, max = 1e9) => Number.isSafeInteger(n) && n >= 0 && n <= max ? n : 0;
 
-// Old two-step gear prices paid for exactly the first two or five new ranks.
+// Keep the original v2 rank conversion independent of current shop prices.
 export function readSave(data) {
   if (!data || data.version >= 2) return profile(data);
   const levels = { ...data.levels };

@@ -32,6 +32,7 @@ const builds = [
 ];
 
 for (const [build,goals,gear,loadout={},careful=true] of builds) {
+  const hauls = [];
   let wins = 0, coins = 0, seconds = 0, left = 0, hearts = 0, timedOut = 0, caught = 0;
   for (const seed of seeds) {
     const {r,result} = expedition(seed,gear,careful,goals,loadout);
@@ -42,15 +43,18 @@ for (const [build,goals,gear,loadout={},careful=true] of builds) {
       goals === 'short' ? r.bag.length >= 6 : goals.every(id => r.bag.includes(id));
     if (result.safe && achieved) {
       wins++;
+      hauls.push(result.amount);
       seconds += r.time;
       left += r.supplies;
       hearts += r.player.health;
     }
   }
+  hauls.sort((a,b) => a-b);
+  const median = wins ? (hauls[Math.floor((wins-1)/2)]+hauls[Math.floor(wins/2)])/2 : '–';
   const won = n => wins ? Math.round(n/wins*10)/10 : '–';
   const goal = Array.isArray(goals) ? goals.join('+') : goals;
   console.log(build, goal, {
     bankedGoal:wins+'/'+seeds.length, timedOut, caught, coinsPerTrip:Math.round(coins/seeds.length),
-    heartsPerWin:won(hearts), duration:won(seconds), spareSeconds:won(left)
+    medianHaul:median, heartsPerWin:won(hearts), duration:won(seconds), spareSeconds:won(left)
   });
 }

@@ -62,6 +62,15 @@ export function contractFor(seed,s) {
   return {name,goal,coins,done};
 }
 
+// Offer a change of weather and objective after each expedition. Keep
+// explicit seeds and replays untouched, even if the contract pool expands.
+export function suggestedSeed(seed,save,last) {
+  while (skyFor(seed) === last.weather || contractFor(seed,save).name === last.contract.name) {
+    seed = (seed+1)%1000000;
+  }
+  return seed;
+}
+
 // Three linked techniques in each specialisation. Only one branch is active.
 export const paths = {
   explorer:{name:'Explorer',icon:'map',steps:[
