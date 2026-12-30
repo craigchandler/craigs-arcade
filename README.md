@@ -11,8 +11,9 @@ A little collection of mobile browser games I made for my kids and me. AI genera
 | [Southbound](https://play.craigchandler.xyz/southbound/) | 1 | Dispatch trucks, balance cash and deliver orders across 20 freight jobs. |
 | [Turbo Tide](https://play.craigchandler.xyz/turbo-tide/) | 1 | Steer a jet ski past rocks, jump ramps and collect six bolts for a turbo boost. |
 | [Pocket Golf](https://play.craigchandler.xyz/pocket-golf/) | 1–4 | Drag back and release to putt through 18 island holes. Play solo or pass the device after each shot. |
+| [Last Light](https://play.craigchandler.xyz/last-light/) | 1 | Build and upgrade towers to repel alien ships across twelve city districts through 12 waves each. |
 
-Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and Pocket Golf rounds and records stay in the current browser. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
+Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
 
 ## Run locally
 
