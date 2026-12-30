@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, profile, purchase, step, settle, choose, homeRoute, capacity, speed,
   MAX_HP, STEP, value } from '../docs/beyond-the-map/simulation.mjs';
-import { generate, W, H, camp, index, distance, open, SECRET, GAP, VINES } from '../docs/beyond-the-map/world.mjs';
-import { monsters } from '../docs/beyond-the-map/data.mjs';
+import { generate, PATH, WOOD, W, H, camp, index, distance, open, SECRET, GAP, VINES } from '../docs/beyond-the-map/world.mjs';
+import { monsters, upgrades } from '../docs/beyond-the-map/data.mjs';
 
 const at = p => index(p.x, p.y);
 const neighbours = i => [i+1, i-1, i-W, i+W];
@@ -66,7 +66,7 @@ test('movement is normalised, camp is safe and the return path stays on explored
 });
 
 test('purchases affect subsequent expeditions and failure cannot erase banked progress', () => {
-  const save = profile({ bank:200, known:['sun','fake'], levels:{ boots:-1, pack:99, flask:'2' } });
+  const save = profile({ bank:160, known:['sun','fake'], levels:{ boots:-1, pack:99, flask:'2' } });
   assert.deepEqual(save.known,['sun']);
   assert.equal(save.levels.pack,0);
   assert.equal(save.levels.boots,0);
@@ -76,8 +76,8 @@ test('purchases affect subsequent expeditions and failure cannot erase banked pr
   assert.ok(!purchase(save,'rope'));
   const bank = save.bank;
   const r = createRun(0,profile(JSON.parse(JSON.stringify(save))));
-  assert.equal(capacity(r),17);
-  assert.equal(r.start,280);
+  assert.equal(capacity(r),13);
+  assert.equal(r.start,50);
   assert.ok(speed(r)>speed(fresh(0)));
   walk(r,62,1);
   assert.ok(r.bag.includes('amber'));
@@ -93,10 +93,13 @@ test('purchases affect subsequent expeditions and failure cannot erase banked pr
   assert.equal(save.levels.blade,1);
 });
 
-test('four distinct enemies signal attacks before damage and can be countered', () => {
+test('seven distinct enemies signal attacks before damage and can be countered', () => {
   for (const kind of Object.keys(monsters)) {
     const r = fresh(42);
-    const m = r.enemies.find(m => m.kind === kind);
+    // Isolate combat from the surrounding terrain and other guards.
+    const m = {kind,x:55,y:202,state:'idle',time:0,dir:1,home:{x:55,y:202}};
+    r.ground.fill(PATH);
+    r.items = [];
     r.enemies = [m];
     Object.assign(r.player,{x:m.x-1,y:m.y});
     step(r,idle);
@@ -128,28 +131,33 @@ test('waystones pause simulation and their seed-specific choice lasts a single t
 });
 
 test('fresh players can outperform upgraded players by routing and timing dashes', () => {
-  for (const seed of [42,811]) {
+  for (const seed of [3321,23]) {
     const skilled = expedition(seed,{},true,['leaf']);
-    const direct = expedition(seed,{boots:2,flask:2,pack:2,glove:2,blade:1,rope:1},false,['leaf']);
+    const direct = expedition(seed,{boots:4,flask:5,pack:2,glove:4,blade:1,rope:1},false,['leaf']);
     assert.equal(skilled.r.outcome,'home');
     assert.ok(skilled.save.known.includes('leaf'));
     assert.ok(skilled.save.bank > direct.save.bank);
   }
 });
 
-test('a longer route can bring all three seals back on a fresh save', () => {
-  const {r,save} = expedition(303,{},true,[12,17,18,19,24,23,22,'leaf','tide','sun']);
+test('a late expedition can still bring all three seals back together', () => {
+  const gear = Object.fromEntries(Object.entries(upgrades).map(([id,def]) => [id,def.costs.length]));
+  const {r,save} = expedition(811,gear,true,['leaf','tide','sun']);
   assert.equal(r.outcome,'home');
-  assert.ok(r.time >= 180 && r.time < 480);
+  assert.ok(r.time > 120 && r.supplies > 0);
   assert.ok(['leaf','tide','sun'].every(id => save.known.includes(id)));
 });
 
 test('a campaign funds new equipment and training from earned coins across reloads', () => {
   let save = profile();
   const trips = [
-    [42,['leaf'],['boots','rush']],
-    [811,['leaf'],['blade']],
-    [1928,['leaf','tide'],['boots','glove']]
+    [3321,['leaf'],['boots','rush']],
+    [16,['leaf'],['blade']],
+    [17,['leaf'],['flask','boots','glove']],
+    [23,['leaf'],['flask','flask']],
+    [35,['leaf'],['flask','flask','flask']],
+    [29,['leaf'],['flask']],
+    [31,['leaf','tide'],[]]
   ];
   for (const [seed,goals,plan] of trips) {
     const {result} = playTrip(save,seed,goals);
@@ -157,8 +165,88 @@ test('a campaign funds new equipment and training from earned coins across reloa
     for (const id of plan) assert.ok(purchase(save,id));
     save = profile(JSON.parse(JSON.stringify(save)));
   }
-  assert.equal(save.trips,3);
+  assert.equal(save.trips,7);
+  assert.equal(save.practice.rush,5);
+  assert.equal(save.levels.flask,7);
   assert.equal(save.loadout.travel,'rush');
   assert.equal(save.levels.boots,2);
   assert.ok(save.known.includes('tide'));
+});
+
+test('a full bag is a stretch on the starter clock and a shorter retreat is viable', () => {
+  const full = expedition(42,{},true,'full');
+  assert.equal(full.r.start,45);
+  assert.equal(full.r.bag.length,12);
+  assert.ok(full.result.safe);
+  for (const seed of [811,8055,303]) {
+    assert.ok(expedition(seed,{},true,'short').result.safe);
+    assert.ok(!expedition(seed,{},true,'full').result.safe);
+  }
+});
+
+test('the opening offers three different threats and one changing safe waystone', () => {
+  const shrines = new Set(), threats = new Set(), shapes = new Set();
+  for (let seed=0; seed<32; seed++) {
+    const r = generate(seed);
+    const exits = [2,6,8,12].map(id => r.rooms[id]);
+    const guards = r.enemies.filter(m => exits.some(room => distance(room,m)<4));
+    assert.equal(new Set(guards.map(m => m.kind)).size,3);
+    guards.forEach(m => threats.add(m.kind));
+    shrines.add(exits.find(room => room.stone).id);
+    r.rooms.forEach(room => { if (room.layout) shapes.add(room.layout); });
+    for (const room of r.rooms.filter(v => v.seal)) {
+      const pair = r.enemies.filter(m => distance(room,m)<4);
+      assert.equal(new Set(pair.map(m => m.kind)).size,2);
+    }
+  }
+  assert.equal(shrines.size,4);
+  assert.ok(threats.size >= 5);
+  assert.ok(shapes.size >= 6);
+});
+
+function encounter(kind) {
+  const r = fresh(7);
+  r.ground.fill(PATH);
+  r.items = [];
+  r.enemies = [{kind,x:40,y:200,state:'idle',time:0,dir:1,home:{x:40,y:200}}];
+  Object.assign(r.player,{x:43,y:200});
+  step(r,idle);
+  assert.equal(r.enemies[0].state,'aim');
+  return r;
+}
+
+test('Blightcap commits to a target and the pool outlasts the dodge', () => {
+  const r = encounter('cap');
+  const spot = {...r.enemies[0].target};
+  walk(r,70,0,1);
+  assert.equal(r.player.health,MAX_HP);
+  assert.equal(r.fields.length,1);
+  assert.equal(distance(spot,r.fields[0]),0);
+  walk(r,45,0,-1);
+  assert.equal(r.player.health,MAX_HP-1);
+  r.enemies = [];
+  walk(r,170);
+  assert.equal(r.fields.length,0);
+});
+
+test('Hookwing cleaves in front and leaves an escape behind it', () => {
+  const front = encounter('mantis'), behind = encounter('mantis');
+  behind.player.x = 39;
+  walk(behind,60);
+  walk(front,60);
+  assert.equal(front.player.health,MAX_HP-1);
+  assert.equal(behind.player.health,MAX_HP);
+});
+
+test('Drumtoad waves travel outwards and can be dodged or blocked by cover', () => {
+  for (const defence of ['none','cover','dash']) {
+    const r = encounter('toad');
+    if (defence === 'cover') r.ground[index(42,200)] = WOOD;
+    walk(r,89);
+    assert.equal(r.player.health,MAX_HP);
+    assert.ok(r.fields[0].radius > 1);
+    if (defence === 'dash') step(r,{x:-1,y:0,dash:true});
+    walk(r,40);
+    assert.equal(r.player.health,MAX_HP-(defence==='none'?1:0));
+  }
 });

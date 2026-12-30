@@ -5,6 +5,29 @@ export const journalKeys = [...biomes.map(b => b.name), ...Object.keys(monsters)
 export const slots = [...new Set(Object.values(training).map(t => t.slot))];
 const validInt = (n, max = 1e9) => Number.isSafeInteger(n) && n >= 0 && n <= max ? n : 0;
 
+// Old two-step gear prices paid for exactly the first two or five new ranks.
+export function readSave(data) {
+  if (!data || data.version >= 2) return profile(data);
+  const levels = { ...data.levels };
+  for (const id of Object.keys(upgrades)) {
+    if (!upgrades[id].gate) levels[id] = [0,2,5][validInt(levels[id],2)];
+  }
+  return profile({ ...data,levels });
+}
+
+export const startingTime = level => 45 + level*upgrades.flask.seconds;
+export const packSize = level => 12 + level*upgrades.pack.slots;
+export const pickupReach = level => 1.04 + level*upgrades.glove.reach;
+export const masteryGoals = [0,2,5];
+export const practiceItems = 4;
+export function skill(id,practice = 0) {
+  const def = { ...training[id] };
+  def.rank = masteryGoals.filter(n => practice >= n).length;
+  for (const [key,values] of Object.entries(def.ranks)) def[key] = values[def.rank-1];
+  def.effect = def.describe(def);
+  return def;
+}
+
 export function profile(data) {
   const levels = {};
   for (const [id, item] of Object.entries(upgrades)) levels[id] = validInt(data?.levels?.[id], item.costs.length);
@@ -16,11 +39,21 @@ export function profile(data) {
     const id = data?.loadout?.[slot];
     if (owned.includes(id) && training[id].slot === slot) loadout[slot] = id;
   }
-  return { levels, known, owned, loadout, bank: validInt(data?.bank), trips: validInt(data?.trips),
+  const practice = {};
+  for (const id of owned) practice[id] = validInt(data?.practice?.[id],masteryGoals.at(-1));
+  return { version:2, levels, known, owned, loadout, practice, bank: validInt(data?.bank), trips: validInt(data?.trips),
     best: validInt(data?.best), muted: data?.muted === true };
 }
 
 export function requirement(save,id) {
+  if (Object.hasOwn(upgrades,id)) {
+    const n = save.levels[id], max = upgrades[id].costs.length;
+    if (n >= max || max === 1) return '';
+    const count = biomes.filter(b => save.known.includes(b.seal)).length;
+    if (n >= max*0.8 && count < 2) return 'Bank 2 different seals';
+    if (n >= max*0.5 && !count) return 'Bank your first seal';
+    return '';
+  }
   const key = training[id].requires;
   if (!key || save.known.includes(key) || save.owned.includes(id)) return '';
   if (monsters[key]) return 'Encounter ' + monsters[key].name;
@@ -38,12 +71,13 @@ export function equip(save,id) {
 
 export function purchase(save,id) {
   const isTraining = Object.hasOwn(training,id);
-  if (isTraining && (save.owned.includes(id) || requirement(save,id))) return false;
+  if ((!isTraining && !Object.hasOwn(upgrades,id)) || save.owned.includes(id) || requirement(save,id)) return false;
   const price = isTraining ? training[id].price : upgrades[id]?.costs?.[save.levels[id]];
   if (!price || price > save.bank) return false;
   save.bank -= price;
   if (isTraining) {
     save.owned.push(id);
+    save.practice[id] = 0;
     equip(save,id);
   } else save.levels[id]++;
   return true;
@@ -51,15 +85,15 @@ export function purchase(save,id) {
 
 export const trained = (r,id) => r.loadout[training[id].slot] === id;
 export const maxHealth = r => MAX_HP + (training[r.loadout.trade]?.hearts || 0);
-export const recovery = r => training[r.loadout.trade]?.recovery ?? 0.35;
+export const recovery = r => r.skills[r.loadout.trade]?.recovery ?? 0.35;
 export const perk = (r,id,field) => r.perks.includes(id) ? blessings[id][field] : 0;
-export const capacity = r => 12 + r.levels.pack * upgrades.pack.slots + perk(r,'satchel','slots') +
-  (training[r.loadout.guard]?.slots || 0) + (training[r.loadout.trade]?.slots || 0);
+export const capacity = r => packSize(r.levels.pack) + perk(r,'satchel','slots') +
+  (r.skills[r.loadout.guard]?.slots || 0) + (r.skills[r.loadout.trade]?.slots || 0);
 
 export function tradeProgress(r) {
   switch (r.loadout.trade) {
-    case 'mapping': return Math.min(r.cleared.size,training.mapping.limit) + '/18 clearings';
-    case 'bounty': return r.bounty + '/54 bounty coins';
+    case 'mapping': return Math.min(r.cleared.size,r.skills.mapping.limit) + '/' + r.skills.mapping.limit + ' clearings';
+    case 'bounty': return r.bounty + '/' + r.skills.bounty.cap + ' bounty coins';
     case 'set': return r.gems.size + '/5 gem types';
     default: return '';
   }
@@ -68,7 +102,7 @@ export function tradeProgress(r) {
 // Bonuses use the unmodified haul independently. Trade contracts pay only
 // on a safe return and are never multiplied by a waystone or rescue rate.
 function premium(r,base) {
-  const def = training[r.loadout.trade];
+  const def = r.skills[r.loadout.trade];
   switch (r.loadout.trade) {
     case 'mapping': return Math.min(r.cleared.size,def.limit)*def.coins;
     case 'bounty': return r.bounty;
@@ -100,6 +134,13 @@ export function settle(r, save) {
   save.known.push(...fresh);
   save.bank += amount;
   if (safe) save.best = Math.max(save.best,amount);
+  const promoted = [];
+  if (safe && r.bag.filter(id => !loot[id].refresh).length >= practiceItems) {
+    for (const id of Object.values(r.loadout)) {
+      if (!save.owned.includes(id) || save.practice[id] >= masteryGoals.at(-1)) continue;
+      if (masteryGoals.includes(++save.practice[id])) promoted.push(id);
+    }
+  }
   save.trips++;
-  return { safe, amount, fresh, unlocked, bonus:safe ? bonus : 0, gold:safe ? gold : 0 };
+  return { safe, promoted, amount, fresh, unlocked, bonus:safe ? bonus : 0, gold:safe ? gold : 0 };
 }

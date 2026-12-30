@@ -1,33 +1,34 @@
-import { biomes, hazards, monsters, upgrades, training, blessings, loot } from './data.mjs';
+import { biomes, hazards, monsters, upgrades, blessings, loot } from './data.mjs';
 import { generate, W, H, camp, region, open, index, distance, randomSource, DANGER, gates, SECRET, gateHint } from './world.mjs';
 
-import { maxHealth, trained, perk, capacity } from './progress.mjs';
+import { startingTime, pickupReach, skill, maxHealth, trained, perk, capacity } from './progress.mjs';
 export { MAX_HP, journalKeys, profile, purchase, capacity, value, settle } from './progress.mjs';
 
 export const STEP = 1 / 60;
 
 export function createRun(seed, save) {
   const levels = { ...save.levels }, loadout = { ...save.loadout };
-  const supplies = 240 + levels.flask * upgrades.flask.seconds;
+  const supplies = startingTime(levels.flask);
+  const skills = Object.fromEntries(Object.values(loadout).map(id => [id,skill(id,save.practice[id])]));
   const run = {
-    ...generate(seed,!save.trips), seed, levels, loadout, seen: new Uint8Array(W * H), shots: [], events: [],
+    ...generate(seed,!save.trips), seed, levels, loadout, skills, fields: [], seen: new Uint8Array(W * H), shots: [], events: [],
     player: { ...camp, dx: 0, dy: 1, health: maxHealth({loadout}), dash: 0, cooldown: 0, immune: 0,
-      blocks: training[loadout.guard]?.blocks || 0, charges: loadout.travel === 'reserve' ? 2 : 1, rush: 0 },
+      blocks: skills[loadout.guard]?.blocks || 0, charges: loadout.travel === 'reserve' ? 2 : 1, rush: 0 },
     tracks: new Uint8Array(W * H), cleared: new Set(), gems: new Set(), counters: 0, bounty: 0,
-    traps: 0, kit: 'empty', foraged: 0, returning: false, crossed: new Set(),
+    traps: 0, kit: 'empty', foraged: 0, returning: false, crossed: new Set(), refunds: 0,
     supplies, start: supplies, time: 0, tangled: 0, active: false, outcome: '', zone: 0,
     bag: [], finds: [], perks: [], choice: null, lastTile: -1, hint: '', hintTime: 0,
-    first: !save.trips, gate: '', full: false
+    first: !save.trips, known: new Set(save.known), gate: '', full: false
   };
   survey(run);
   return run;
 }
 
 export const dashLimit = r => trained(r,'reserve') ? 2 : 1;
-export const cooldown = r => 2.35 * (trained(r,'reserve') ? training.reserve.delay : 1) *
+export const cooldown = r => 2.35 * (trained(r,'reserve') ? r.skills.reserve.delay : 1) *
   (perk(r,'wind','cooldown') || 1);
 export function speed(r) {
-  const bonus = r.player.rush > 0 ? training.rush.boost : r.returning ? training.retrace.boost : 0;
+  const bonus = r.player.rush > 0 ? r.skills.rush.boost : r.returning ? r.skills.retrace.boost : 0;
   return 3.15 * (1 + r.levels.boots * upgrades.boots.speed + perk(r,'wings','speed') + bonus);
 }
 
@@ -54,12 +55,12 @@ function survey(r) {
   r.lastTile = i;
   r.returning = !!r.tracks[i] && trained(r,'retrace') && r.bag.some(id => loot[id].seal);
   r.tracks[i] = 1;
-  if (trained(r,'mapping') && r.active && r.cleared.size < training.mapping.limit) {
+  if (trained(r,'mapping') && r.active && r.cleared.size < r.skills.mapping.limit) {
     const room = r.rooms.find(room => !r.cleared.has(room.id) && distance(room,camp) > 1 &&
       Math.abs(room.x-x) < 4 && distance(room,r.player) < 3.5);
     if (room) {
       r.cleared.add(room.id);
-      r.events.push({type:'bonus', x, y, text:'Mapped +' + training.mapping.coins});
+      r.events.push({type:'bonus', x, y, text:'Mapped +' + r.skills.mapping.coins});
     }
   }
   r.zone = region(y);
@@ -72,7 +73,7 @@ function survey(r) {
     discover(r, biome.name);
   }
   r.gate = '';
-  const radius = trained(r,'scope') ? training.scope.radius : Math.sqrt(43);
+  const radius = trained(r,'scope') ? r.skills.scope.radius : Math.sqrt(43);
   for (let j = Math.max(0,Math.ceil(y-radius)); j <= Math.min(H-1,y+radius); j++) {
     for (let k = Math.max(0,Math.ceil(x-radius)); k <= Math.min(W-1,x+radius); k++) {
       const d = (k - x) ** 2 + (j - y) ** 2;
@@ -165,44 +166,46 @@ function transition(m, state, time) {
 }
 
 function updateMonster(r, m) {
-  const p = r.player, d = distance(m, p);
-  if (d > 13 || m.state === 'trapped') return;
+  const p = r.player;
+  if (Math.abs(m.x-p.x) > 13 || Math.abs(m.y-p.y) > 13 || m.state === 'trapped') return;
+  const d = distance(m,p);
   const def = monsters[m.kind], ai = def.behaviour;
   if (d < 5 && !r.finds.includes(m.kind)) {
     discover(r, m.kind);
-    if (r.first) tell(r, 'Dodge red attacks · dash through to stun', 4);
+    if (def.tip && !r.known.has(m.kind)) tell(r,def.name + ' · ' + def.tip,4);
+    else if (r.first) tell(r, 'Dodge red attacks · dash through to stun', 4);
   }
   if (p.dash > 0 && d < 1.05 && m.state !== 'stunned') {
     let message = '';
-    let reward = m.tagged ? 0 : training.bounty.coins;
+    let reward = m.tagged ? 0 : (r.skills.bounty?.coins || 0);
     m.tagged = true;
     // A precise counter lets the player chain dashes on a crowded trail.
-    if ((m.state === 'aim' && m.time <= 0.45) || m.state === 'charge') {
+    if ((m.state === 'aim' && m.time <= 0.32) || m.state === 'charge') {
       refreshDash(r);
       message = 'Perfect! Dash ready';
       // Each enemy can pay out once, even if the player circles back.
       if (!m.countered) {
         m.countered = true;
         r.counters++;
-        if (trained(r,'parry') && r.counters <= training.parry.uses) {
+        if (trained(r,'parry') && r.counters <= r.skills.parry.uses) {
           p.blocks++;
           message = 'Perfect! +1 shield';
         }
-        reward += training.bounty.extra;
+        reward += r.skills.bounty?.extra || 0;
         if (r.counters <= blessings.focus.limit) restore(r,perk(r,'focus','seconds'));
       }
     }
-    if (trained(r,'bounty') && reward && r.bounty < training.bounty.cap) {
-      const earned = Math.min(reward,training.bounty.cap-r.bounty);
+    if (trained(r,'bounty') && reward && r.bounty < r.skills.bounty.cap) {
+      const earned = Math.min(reward,r.skills.bounty.cap-r.bounty);
       r.bounty += earned;
       message = (message || 'Bounty') + ' +' + earned;
     }
     if (message) r.events.push({ type:'bonus', x:m.x, y:m.y, text:message });
-    if (trained(r,'snare') && r.traps < training.snare.uses) {
+    if (trained(r,'snare') && r.traps < r.skills.snare.uses) {
       transition(m,'trapped',0);
       r.traps++;
-      tell(r,'Snare set · ' + (training.snare.uses-r.traps) + ' left',2);
-    } else transition(m, 'stunned', 2.65);
+      tell(r,'Snare set · ' + (r.skills.snare.uses-r.traps) + ' left',2);
+    } else transition(m, 'stunned', 1.55);
     r.events.push({ type: 'stun', x: m.x, y: m.y });
     if (m.state === 'trapped') return;
   }
@@ -218,15 +221,22 @@ function updateMonster(r, m) {
         r.shots.push({ x: m.x, y: m.y, dx: Math.cos(angle), dy: Math.sin(angle), time: 1.9, kind: m.kind });
       }
       transition(m, 'rest', def.rest);
-    } else if (ai === 'ambush') {
-      if (d < def.range && visible(r, p, m)) hit(r, m.kind);
+    } else if (ai === 'lob' || ai === 'wave') {
+      const wave = ai === 'wave';
+      const {x,y} = wave ? m : m.target;
+      r.fields.push({x,y,kind:m.kind,age:0,radius:wave ? 0 : def.range});
+      transition(m,'rest',def.rest);
+    } else if (ai === 'ambush' || ai === 'cleave') {
+      const angle = Math.atan2(p.y-m.y,p.x-m.x);
+      const within = !def.arc || Math.cos(angle-m.angle) >= Math.cos(def.arc);
+      if (within && d < def.range && visible(r, p, m)) hit(r, m.kind);
       transition(m, 'rest', def.rest);
-      r.events.push({ type: 'snap', x: m.x, y: m.y, range: def.range });
-    } else transition(m, 'charge', def.range / 8);
+      r.events.push({ type: 'snap', x: m.x, y: m.y, range: def.range, angle:m.angle, arc:def.arc });
+    } else transition(m, 'charge', def.range / 9);
     return;
   }
   if (m.state === 'charge') {
-    const x = m.x + Math.cos(m.angle) * 8 * STEP, y = m.y + Math.sin(m.angle) * 8 * STEP;
+    const x = m.x + Math.cos(m.angle) * 9 * STEP, y = m.y + Math.sin(m.angle) * 9 * STEP;
     if (!clear(r, x, y, 0.22) || m.time <= 0) transition(m, 'rest', def.rest);
     else {
       m.x = x;
@@ -236,20 +246,28 @@ function updateMonster(r, m) {
     return;
   }
   const quiet = trained(r,'cloak') && (ai === 'pursue' || ai === 'patrol');
-  const sees = d < def.sight * (quiet ? training.cloak.sight : 1) && visible(r, m, p);
+  const sees = d < def.sight * (quiet ? r.skills.cloak.sight : 1) && visible(r, m, p);
   if (sees && (ai !== 'pursue' || d < def.reach)) {
     m.angle = Math.atan2(p.y - m.y, p.x - m.x);
+    if (ai === 'lob') {
+      // Commit the target on the warning frame. Never follow a dodge.
+      const lead = p.moving ? def.lead : 0;
+      m.target = { x:p.x+p.dx*lead, y:p.y+p.dy*lead };
+      if (!visible(r,p,m.target) || !clear(r,m.target.x,m.target.y,0)) m.target = { x:p.x,y:p.y };
+    }
     transition(m, 'aim', def.windup);
     r.events.push({ type: 'warn' });
   } else if (def.speed) {
     const target = sees && distance(m, m.home) < 7 ? p : { ...m.home };
     if (ai === 'patrol') {
-      target.x += m.dir * 3;
+      target[m.vertical ? 'y' : 'x'] += m.dir * 3;
       if (distance(m, target) < 0.15) m.dir *= -1;
     }
     if (distance(m, target) > 0.05) {
       const angle = Math.atan2(target.y - m.y, target.x - m.x);
+      const {x,y} = m;
       move(r, m, Math.cos(angle) * def.speed * STEP, Math.sin(angle) * def.speed * STEP);
+      if (ai === 'patrol' && x === m.x && y === m.y) m.dir *= -1;
     }
   }
 }
@@ -286,7 +304,7 @@ function take(r, item) {
       tell(r,'First aid · berry saved for the next hit');
     }
     const health = Math.min(maxHealth(r)-r.player.health, info.health + perk(r,'orchard','health'));
-    const seconds = Math.min(r.start-r.supplies,info.seconds + perk(r,'orchard','seconds'));
+    const seconds = Math.min(r.start-r.supplies,info.seconds + (r.skills.kit?.seconds || 0) + perk(r,'orchard','seconds'));
     r.player.health += health;
     restore(r,seconds);
     item.text = (health ? '+' + health + ' HP · ' : '') + '+' + Math.round(seconds) + 's';
@@ -323,7 +341,10 @@ function take(r, item) {
       tell(r, 'Pack full · better finds replace cheaper gems', 5);
       r.full = true;
     }
-    if (info.seal) tell(r, info.name + ' found · bring it back to camp!', 5);
+    if (info.seal) {
+      restore(r,info.seconds);
+      tell(r, info.name + ' · +' + info.seconds + 's · bring it home!', 5);
+    }
   }
   if (!info.relic) discover(r, kind);
   item.taken = true;
@@ -332,7 +353,7 @@ function take(r, item) {
 
 function crossPatch(r) {
   const {x,y} = r.player, tile = index(x,y);
-  if (r.ground[tile] !== DANGER || r.crossed.has(tile)) return;
+  if (r.refunds >= r.skills.gaiters.uses || r.ground[tile] !== DANGER || r.crossed.has(tile)) return;
   const def = hazards[biomes[region(Math.round(y))].hazard];
   if (!def.snare && !def.slow) return;
   // Flood the entire connected patch to prevent repeated dash refunds.
@@ -346,6 +367,7 @@ function crossPatch(r) {
     }
   }
   refreshDash(r);
+  r.refunds++;
   tell(r,'Trail breaker · dash ready',1.5);
 }
 
@@ -372,12 +394,12 @@ export function step(r, input) {
     p.dash = 0.23;
     p.charges--;
     if (!p.cooldown) p.cooldown = cooldown(r);
-    if (trained(r,'rush')) p.rush = training.rush.duration;
+    if (trained(r,'rush')) p.rush = r.skills.rush.duration;
     r.events.push({ type: 'dash' });
   }
   const hazard = r.ground[index(p.x, p.y)] === DANGER && hazardAt(r, p.x, p.y);
   const muddy = !r.perks.includes('wings') && hazard?.slow && !p.dash;
-  const slow = muddy && (trained(r,'waders') ? training.waders.pace : hazard.slow);
+  const slow = muddy && (trained(r,'waders') ? r.skills.waders.pace : hazard.slow);
   const amount = STEP * (p.dash ? 11.7 : Math.min(1, mag) * speed(r) * (slow || 1));
   if (amount) move(r, p, p.dx * amount, p.dy * amount);
   p.moving = amount > 0;
@@ -408,10 +430,23 @@ export function step(r, input) {
   r.tangled = hazard?.snare && !p.dash ? r.tangled + STEP : 0;
   if (hazard?.state === 'live') hit(r, biomes[r.zone].hazard, hazard.damage);
   for (const enemy of r.enemies) updateMonster(r, enemy);
+  r.fields = r.fields.filter(f => {
+    const def = monsters[f.kind];
+    f.age += STEP;
+    if (def.waveSpeed) {
+      f.radius = f.age * def.waveSpeed;
+      if (f.radius > def.range) return false;
+      if (Math.abs(distance(f,p)-f.radius) < 0.26 && visible(r,f,p)) hit(r,f.kind);
+    } else {
+      if (f.age >= def.duration) return false;
+      if (distance(f,p) < f.radius && visible(r,f,p)) hit(r,f.kind);
+    }
+    return true;
+  });
   const mirror = trained(r,'deflect');
-  const boltStep = 4 * STEP * (mirror ? training.deflect.speed : 1);
+  const boltStep = 4 * STEP * (mirror ? r.skills.deflect.speed : 1);
   r.shots = r.shots.filter(s => {
-    if (s.cleared || (mirror && p.dash && distance(s,p) <= training.deflect.radius)) return false;
+    if (s.cleared || (mirror && p.dash && distance(s,p) <= r.skills.deflect.radius)) return false;
     s.x += s.dx * boltStep;
     s.y += s.dy * boltStep;
     s.time -= boltStep / 4;
@@ -424,7 +459,7 @@ export function step(r, input) {
   for (const item of r.items) {
     if (item.taken || Math.abs(item.x - p.x) > 3 || Math.abs(item.y - p.y) > 3) continue;
     const reach = loot[item.kind].effect ? 0.94 :
-      Math.max(1.04 + r.levels.glove * upgrades.glove.reach, p.dash ? perk(r,'vortex','reach') : 0);
+      Math.max(pickupReach(r.levels.glove), p.dash ? perk(r,'vortex','reach') : 0);
     if (distance(p, item) <= reach && visible(r, p, item)) take(r, item);
     if (r.choice) break;
   }

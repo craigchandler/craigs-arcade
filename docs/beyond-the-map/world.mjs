@@ -34,6 +34,8 @@ export function generate(seed, tutorial = true) {
   const random = randomSource(seed);
   const pick = list => list[Math.floor(random() * list.length)];
   const between = (a, b) => a + Math.floor(random() * (b - a + 1));
+  // Each band favours loops, winding trails or long north/south runs.
+  const styles = biomes.map(() => pick(['loops','winding','runs']));
   const ground = new Uint8Array(W * H);
   const edgeFeatures = [], items = [], enemies = [], rooms = [], links = [], vaults = [];
   const place = (kind, x, y) => items.push({ kind, x, y });
@@ -57,7 +59,8 @@ export function generate(seed, tutorial = true) {
       rooms.push(room);
       paint(x, y, 4.3 + random() * 1.1, GRASS);
       for (let k = 0; k < 5; k++) paint(x + between(-3, 3), y + between(-3, 3), 2.2, GRASS);
-      if (r) links.push({ a: rooms[id - 5], b: room, roll: random() });
+      if (r) links.push({ a: rooms[id - 5], b: room,
+        roll: random() * (styles[room.zone] === 'runs' ? 0.68 : 1) });
       if (col) links.push({ a: rooms[id - 1], b: room, roll: random() });
     }
   }
@@ -66,13 +69,14 @@ export function generate(seed, tutorial = true) {
   for (const edge of links) if (edge.a.id === 7 || edge.b.id === 7) edge.roll = -1;
   for (const { a, b, roll } of links.sort((l, r) => l.roll - r.roll)) {
     const extra = root(a.id) === root(b.id);
-    if (extra && random() < 0.48) continue;
+    const style = styles[b.zone];
+    if (extra && random() < (style === 'loops' ? 0.32 : 0.58)) continue;
     parent[root(a.id)] = root(b.id);
     const vertical = a.col === b.col;
-    const bend = roll < 0 ? 0 : between(-3, 3);
+    const bend = roll < 0 ? 0 : style === 'winding' ? pick([-4,-3,3,4]) : between(-3, 3);
     const width = 1.7 + random() * 0.8;
     const lock = extra && random() < 0.35 ? zoneGate(b.zone) : 0;
-    const hazard = roll > 0 && !lock && random() < 0.39;
+    const hazard = roll > 0 && !lock && random() < 0.48 + b.zone * 0.08;
     for (let step = 0; step <= 32; step++) {
       const t = step / 32, d = Math.sin(t * Math.PI) * bend;
       const x = a.x + (b.x - a.x) * t + (vertical ? d : 0);
@@ -98,6 +102,8 @@ export function generate(seed, tutorial = true) {
     }
   }
 
+  const exits = [2,6,8,12];
+  const firstStone = exits[(seed+1) % exits.length];
   // Each region has a marked objective, two waystones and two side chambers.
   for (let z = 0; z < biomes.length; z++) {
     const offset = z * rowsPerZone;
@@ -106,7 +112,7 @@ export function generate(seed, tutorial = true) {
     place(biomes[z].seal, seal.x, seal.y);
     seal.seal = true;
     for (const r of [2, 4]) {
-      const stone = z === 0 && r === 2 ? row(2)[2] : pick(row(r));
+      const stone = z === 0 && r === 2 ? rooms[firstStone] : pick(row(r));
       stone.stone = true;
       place('shrine', stone.x, stone.y);
     }
@@ -123,17 +129,61 @@ export function generate(seed, tutorial = true) {
       place(kind, x, y);
     }
   }
+  // Shapes use a common local coordinate system. Keep the outer ring
+  // walkable, even around barriers, so no mandatory entrance can be sealed.
+  const spawn = (kind,home,vertical) => enemies.push({ kind, ...home, home, vertical,
+    state:'idle', time:0, dir:1, angle:0 });
+  const opening = [...biomes[0].monsters];
   for (const room of rooms) {
     if (room.id === 7) continue;
     const { x, y, zone, id, seal, stone } = room, biome = biomes[zone];
-    place(pick(biome.loot), x + between(-2, 2), y - 2);
-    if (random() < 0.53) place(pick(biome.loot), x + pick([-3, 3]), y + 1);
-    if (random() < 0.2 || [2, 6, 8].includes(id)) place('fruit', x - 1, y + 2);
-    if ((!stone && random() < 0.81) || seal || [2, 6, 8].includes(id)) {
-      const kind = seal ? 'idol' : id === 6 ? 'boar' : id === 8 ? 'bud' : id === 2 ? 'slime' : pick(biome.monsters);
-      const home = { x: x + (seal ? 2 : 0), y: y + (seal ? -1 : 0) };
-      enemies.push({ kind, ...home, home, state: 'idle', time: 0, dir: 1, angle: 0 });
+    const near = exits.includes(id);
+    const vertical = random() < 0.5;
+    const point = (u,v) => vertical ? { x:x+v, y:y+u } : { x:x+u, y:y+v };
+    const set = (u,v,tile) => {
+      const pos = point(u,v);
+      ground[index(pos.x,pos.y)] = tile;
+    };
+    const cache = !near && !stone && !seal && random() < 0.16 + 0.05 * zone;
+    const layout = room.layout = (near && stone) ? 'meadow' : pick(biome.layouts);
+    // The ford has two narrow crossings. Barricades give cover. In a
+    // gauntlet, alternating patches reward cutting diagonally between them.
+    paint(x,y,4.6,GRASS);
+    for (const sign of [-1,1]) {
+      if (layout === 'ford') {
+        for (let i=-3; i<=3; i++) set(sign*2,i,i === sign || i === -2*sign ? BRIDGE : RIVER);
+      } else if (layout === 'barricades') {
+        for (let i=-2; i<=1; i++) set(sign*2,i*sign,WOOD);
+      } else if (layout === 'pillars') {
+        set(2*sign,2,WOOD);
+        set(2*sign,-2,WOOD);
+        set(2*sign,0,DANGER);
+      } else if (layout === 'gauntlet') {
+        for (let i=-3; i<=1; i++) set(sign*2,i*sign,DANGER);
+      } else if (layout === 'island') {
+        for (let i=-2; i<=2; i++) {
+          set(sign*2,i,DANGER);
+          if (i) set(i,sign*2,DANGER);
+        }
+      }
     }
+    // Loot sits in different pockets of the clearing, off solid cover.
+    const pockets = [[0,-2],[0,2],[-3,-1],[3,1],[-1,3],[1,-3],[-3,1],[3,-1]];
+    const scatter = kind => {
+      const pos = point(...pockets.splice(between(0,pockets.length-1),1)[0]);
+      place(kind,pos.x,pos.y);
+    };
+    scatter(pick(biome.loot));
+    if (cache || random() < 0.46) scatter(pick(biome.loot));
+    if (cache) scatter(biome.loot[zone === 0 ? 2 : 1]);
+    if (random() < (near ? 0.1 : 0.16) || (zone && (stone || seal))) scatter('fruit');
+    if (stone || (!near && !cache && !seal && random() < 0.09)) continue;
+    const kind = near ? opening.splice(between(0,opening.length-1),1)[0] :
+      seal ? pick(biome.guards) : pick(biome.monsters);
+    if (cache || seal) {
+      spawn(kind,point(-1,-1),vertical);
+      spawn(pick(biome.monsters.filter(k => k !== kind)),point(1,1),vertical);
+    } else spawn(kind,point(0,0),vertical);
   }
 
   // A recognisable landmark on every seed. Four safe exits, one over water.

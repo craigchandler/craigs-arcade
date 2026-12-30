@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { training, blessings } from '../docs/beyond-the-map/data.mjs';
-import { profile, equip, purchase, journalKeys, capacity, appraisal, settle, requirement, maxHealth } from '../docs/beyond-the-map/progress.mjs';
+import { profile, readSave, skill, equip, purchase, journalKeys, capacity, appraisal, settle, requirement, maxHealth } from '../docs/beyond-the-map/progress.mjs';
 import { step, createRun, choose, STEP, speed, cooldown } from '../docs/beyond-the-map/simulation.mjs';
 import { camp, index, DANGER, PATH } from '../docs/beyond-the-map/world.mjs';
 
@@ -14,7 +14,9 @@ function wait(r,ticks) {
 
 // Keep movement and combat real but put the character in a clear test lane.
 function lane(loadout = {},y = 210) {
-  const r = createRun(42,profile({loadout,owned:Object.values(loadout),trips:1}));
+  const owned = Object.values(loadout);
+  const practice = Object.fromEntries(owned.map(id => [id,5]));
+  const r = createRun(42,profile({loadout,owned,practice,trips:1}));
   r.enemies = [];
   r.items = [];
   Object.assign(r.player,{x:40,y});
@@ -31,8 +33,9 @@ function bolt(r,offset=0) {
 }
 
 test('old saves migrate, purchases honour discoveries and swaps never spend twice', () => {
-  const save = profile({levels:{boots:2},known:['tide'],trips:6,bank:300});
-  assert.equal(save.levels.boots,2);
+  const save = readSave({levels:{boots:2,pack:1,flask:2,glove:1,blade:1},known:['tide'],trips:6,bank:300});
+  assert.deepEqual(save.levels,{boots:5,pack:2,flask:5,glove:2,blade:1,rope:0});
+  assert.deepEqual(readSave(JSON.parse(JSON.stringify(save))),save);
   assert.deepEqual(save.loadout,{});
   assert.ok(!purchase(save,'retrace'));
   assert.ok(!equip(save,'reserve'));
@@ -61,7 +64,7 @@ test('every skill is attainable and every three-skill loadout has room for all s
   }
   const group = slot => Object.keys(training).filter(id => training[id].slot === slot);
   for (const travel of group('travel')) for (const guard of group('guard')) for (const trade of group('trade')) {
-    const r = {...save,loadout:{travel,guard,trade},perks:[]};
+    const r = {...save,skills:{[guard]:skill(guard),[trade]:skill(trade)},loadout:{travel,guard,trade},perks:[]};
     assert.ok(capacity(r)>=5);
     assert.ok(maxHealth(r)>=3);
   }
@@ -69,7 +72,7 @@ test('every skill is attainable and every three-skill loadout has room for all s
   const r = lane({guard:'vest',trade:'gamble'});
   assert.equal(r.player.health,3);
   assert.equal(r.player.blocks,1);
-  assert.equal(capacity(r),9);
+  assert.equal(capacity(r),11);
 });
 
 test('starter samples cannot be farmed for their original value', () => {
@@ -164,27 +167,27 @@ function aimed(r) {
 test('perfect counters, shields, focus and bounties cannot be farmed from one enemy', () => {
   const r = lane({guard:'parry',trade:'bounty'});
   r.perks = ['focus'];
-  r.supplies = 100;
+  r.supplies = 10;
   const m = aimed(r);
   r.enemies = [m];
   step(r,dash);
   assert.equal(r.bounty,12);
   assert.equal(r.player.blocks,1);
-  assert.ok(r.supplies>107);
+  assert.ok(r.supplies>12);
   wait(r,14);
   Object.assign(m,aimed(r));
   step(r,{x:-1,y:0,dash:true});
   assert.equal(r.bounty,12);
   assert.equal(r.player.blocks,1);
-  assert.ok(r.supplies<108);
+  assert.ok(r.supplies<13);
   for (let i=0; i<6; i++) {
     wait(r,14);
     r.enemies = [aimed(r)];
     step(r,{x:i%2 ? -1 : 1,y:0,dash:true});
   }
-  assert.equal(r.bounty,training.bounty.cap);
-  assert.equal(r.player.blocks,training.parry.uses);
-  assert.ok(r.supplies<141);
+  assert.equal(r.bounty,r.skills.bounty.cap);
+  assert.equal(r.player.blocks,r.skills.parry.uses);
+  assert.ok(r.supplies<26);
 });
 
 test('snares have limited uses and quiet movement shortens patrol sight', () => {
@@ -267,10 +270,10 @@ test('new waystone effects require their intended triggers', () => {
   const r = lane();
   r.perks = ['orchard','mend','crossing','vortex','smoke'];
   r.player.health = 1;
-  r.supplies = 100;
+  r.supplies = 10;
   pickup(r,'fruit');
   assert.equal(r.player.health,3);
-  assert.ok(r.supplies>123);
+  assert.ok(r.supplies>17);
   pickup(r,'leaf');
   assert.equal(r.player.health,4);
   r.items.push({x:r.player.x+3,y:r.player.y,kind:'ruby'});
@@ -286,8 +289,67 @@ test('new waystone effects require their intended triggers', () => {
   const before = r.supplies;
   r.player.y = 130;
   step(r,idle);
-  assert.ok(r.supplies>before+19);
+  assert.ok(r.supplies>before+7);
   r.player.y = 210;
   step(r,idle);
-  assert.ok(r.supplies<before+20);
+  assert.ok(r.supplies<before+8);
+});
+
+test('coins alone cannot skip the seal requirements on high gear ranks', () => {
+  const save = profile({bank:10000});
+  for (const id of ['boots','pack','glove','flask']) {
+    const half = id === 'flask' ? 10 : 5;
+    save.known = [];
+    for (let n=0;n<half;n++) assert.ok(purchase(save,id));
+    const balance = save.bank;
+    assert.ok(!purchase(save,id));
+    assert.equal(save.bank,balance);
+    save.known.push('leaf');
+    for (let n=half;n<half*1.6;n++) assert.ok(purchase(save,id));
+    assert.ok(!purchase(save,id));
+    save.known.push('tide');
+    for (let n=half*1.6;n<half*2;n++) assert.ok(purchase(save,id));
+    assert.ok(!purchase(save,id));
+  }
+  const max = createRun(7,save);
+  assert.equal(max.start,145);
+  assert.equal(capacity(max),22);
+  assert.equal(speed(max),3.15*1.2);
+});
+
+test('only safe trips with four treasures train equipped skills, even across reloads', () => {
+  let save = profile({bank:600,known:journalKeys});
+  for (const id of ['scope','rush','vest','bounty']) purchase(save,id);
+  const trip = (outcome,bag) => {
+    const r = createRun(42,save);
+    r.outcome = outcome;
+    r.bag = bag;
+    const result = settle(r,save);
+    assert.equal(settle(r,save),undefined);
+    save = readSave(JSON.parse(JSON.stringify(save)));
+    return result;
+  };
+  const haul = ['jade','ore','ore','amber'];
+  trip('supplies',haul);
+  trip('home',['jade','ore','ore','spark']);
+  assert.deepEqual(save.practice,{rush:0,scope:0,vest:0,bounty:0});
+  for (let i=1;i<=6;i++) {
+    const report = trip('home',haul);
+    assert.deepEqual(report.promoted,[2,5].includes(i) ? ['rush','vest','bounty'] : []);
+    assert.equal(save.practice.scope,0);
+    assert.equal(save.practice.rush,Math.min(5,i));
+    const r = createRun(42,save);
+    const rank = i<2 ? 1 : i<5 ? 2 : 3;
+    assert.equal(r.skills.rush.rank,rank);
+    assert.equal(capacity(r),8+rank);
+    assert.equal(r.skills.bounty.coins,rank);
+  }
+});
+
+test('every training rank changes its effect and explains the new benefit', () => {
+  for (const id of Object.keys(training)) {
+    const descriptions = [0,2,5].map(n => skill(id,n).effect);
+    assert.equal(new Set(descriptions).size,3,id);
+    assert.ok(descriptions.every(text => !/NaN|undefined/.test(text)));
+  }
 });

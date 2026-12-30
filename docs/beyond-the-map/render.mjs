@@ -106,7 +106,7 @@ function groundStamp(r, cx, cy, trees, shrubs) {
           box(c,a,j-12,2,24,'#e6a453');
           box(c,a+4,j-6,1,13,'#9a572f');
         }
-        if (y !== camp.y) {
+        if (Math.abs(y-camp.y) === 1) {
           const edge = j + Math.sign(y - camp.y)*9;
           box(c,i-12,edge-3,24,6,'#553036');
           box(c,i-12,edge-2,24,3,'#fbba66');
@@ -217,12 +217,34 @@ function feature(c,r,tile,x,y,i,j,time) {
   }
 }
 
+function sector(c,x,y,radius,angle,arc,fill) {
+  c.beginPath();
+  c.moveTo(x,y);
+  c.arc(x,y,radius,angle-arc,angle+arc);
+  c.closePath();
+  c.fillStyle = fill;
+  c.fill();
+  c.strokeStyle = '#ffcf86';
+  c.lineWidth = 1.5;
+  c.stroke();
+}
+
 function attack(c,m,x,y) {
   const def = monsters[m.kind];
   c.save();
   c.translate(x,y);
   const colour = m.time < 0.3 ? '#ff342d99':'#e923334a';
-  if (def.behaviour === 'ambush') circle(c,0,0,def.range*T,colour,'#ff493f');
+  if (def.behaviour === 'lob') {
+    c.translate((m.target.x-m.x)*T,(m.target.y-m.y)*T);
+    circle(c,0,0,def.range*T,colour,'#ffcf86');
+    circle(c,0,0,def.range*T*m.time/def.windup,'transparent','#ffdf9f');
+    box(c,-10,-1,20,2,'#fff5c9');
+    box(c,-1,-10,2,20,'#fff5c9');
+  } else if (def.behaviour === 'wave') {
+    circle(c,0,0,def.range*T,'#ff68621f','#ff7258');
+    for (const ratio of [0.6,1]) circle(c,0,0,ratio*T*(1-m.time/def.windup)*2.4,colour,'#ffde82');
+  } else if (def.arc) sector(c,0,0,def.range*T,m.angle,def.arc,colour);
+  else if (def.behaviour === 'ambush') circle(c,0,0,def.range*T,colour,'#ff493f');
   else {
     c.rotate(m.angle);
     const bolts = def.behaviour === 'guard';
@@ -300,6 +322,18 @@ export function renderer(canvas) {
       }
       if (r.active) circle(c,tx,ty,1.92*T,'#fff4a518','#fffe9f');
     }
+    for (const f of r.fields) {
+      const x = X(f.x), y = Y(f.y), radius = f.radius*T;
+      if (monsters[f.kind].waveSpeed) {
+        circle(c,x,y,radius,'transparent','#ff5c39');
+        c.lineWidth = 9;
+        c.stroke();
+        circle(c,x,y,radius,'transparent','#fff16b');
+      } else {
+        circle(c,x,y,radius,'#730c7cd9','#ff83f5');
+        for (let k=0; k<8; k++) oval(c,x+Math.cos(k*7)*20,y+Math.sin(k*7)*20,2+Math.sin(time*6+k),3,'#ffa6ed');
+      }
+    }
     for (const item of r.items) {
       const x = X(item.x), y = Y(item.y);
       if (item.taken || x < -20 || y < -20 || x > w+20 || y > h+25) continue;
@@ -313,7 +347,7 @@ export function renderer(canvas) {
     }
     for (const m of r.enemies) {
       const x = X(m.x), y = Y(m.y);
-      if (x < -150 || y < -150 || x > w+150 || y > h+150) continue;
+      if (x < -220 || y < -220 || x > w+220 || y > h+220) continue;
       if (m.state === 'aim') attack(c,m,x,y);
       const art = foes[m.kind];
       oval(c,x,y,12,4,'#182b3a77');
@@ -351,7 +385,8 @@ export function renderer(canvas) {
     }
     for (const f of fx) {
       const a = time-f.born;
-      if (f.type === 'snap') circle(c,X(f.x),Y(f.y),T*f.range,'#ff413886','#fff5ca');
+      if (f.arc) sector(c,X(f.x),Y(f.y),T*f.range,f.angle,f.arc,'#ff413887');
+      else if (f.type === 'snap') circle(c,X(f.x),Y(f.y),T*f.range,'#ff413886','#fff5ca');
       else {
         c.textAlign = 'center';
         c.font = 'bold 9px sans-serif';

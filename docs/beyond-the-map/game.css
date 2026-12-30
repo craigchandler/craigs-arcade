@@ -201,6 +201,7 @@ dialog.workshop{width:min(500px,calc(100vw - 20px))}
 .skill{display:flex;align-items:center;gap:10px;border-top:1px solid #40566a;padding:11px 0}
 .skill .details{font-size:16px;line-height:1.25}
 .skill .details small{margin-top:3px}
+.skill .practice{color:#9ef3bb}
 .skill .badge{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:8px;background:#112538;border:2px solid #40566a}
 .skill .badge i{width:25px;height:25px}
 .skill button,.maxed{flex:none;min-width:82px;padding-inline:6px}
