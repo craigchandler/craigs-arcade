@@ -10,8 +10,9 @@ A little collection of mobile browser games I made for my kids and me. AI genera
 | [Railshift](https://play.craigchandler.xyz/railshift/) | 1 | Clear the red engine’s path through 40 South Australian rail yards. |
 | [Southbound](https://play.craigchandler.xyz/southbound/) | 1 | Dispatch trucks, balance cash and deliver orders across 20 freight jobs. |
 | [Turbo Tide](https://play.craigchandler.xyz/turbo-tide/) | 1 | Steer a jet ski past rocks, jump ramps and collect six bolts for a turbo boost. |
+| [Beyond the Map](docs/beyond-the-map/) | 1 | Explore three regions, dash past monsters and bring lost seals back to camp before supplies run out. |
 
-Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans and Turbo Tide high scores stay in the current browser. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
+Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and Beyond the Map upgrades and discoveries stay in the current browser. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
 
 ## Run locally
 
@@ -22,6 +23,14 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
 ```
 
 No build or dependency installation is needed. Opening a file directly can block the catalogue request.
+
+### Playtest Beyond the Map
+
+Open [the local prototype](http://127.0.0.1:8080/beyond-the-map/). Drag to move or use WASD or the arrow keys. Tap Dash or press Space to cross hazards or stun an enemy. Tap Trail home or press H to follow the dots back to camp. M opens the map, J opens the journal and Escape pauses play.
+
+From camp, choose **Pause → Choose a seed**. Try `42` for a short Leaf seal route or `303` for the full route used in the tests. The seed reproduces the terrain, monsters, loot and waystone choices. Banked coins, upgrades and journal entries stay in this browser. Leaving the page ends the current expedition.
+
+The prototype uses plain ES modules. Edit `data.mjs` for content and balance. The world generator and simulation run without a browser. Run `node test/beyond-the-map.test.mjs` to check connectivity, combat, upgrades and scripted expeditions.
 
 ## Add a game
 

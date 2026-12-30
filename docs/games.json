@@ -27,5 +27,13 @@
     "category": "Arcade",
     "players": 1,
     "cover": "cover.webp"
+  },
+  {
+    "id": "beyond-the-map",
+    "title": "Beyond the Map",
+    "category": "Roguelite",
+    "players": 1,
+    "cover": "cover.webp",
+    "assets": ["game.css", "game.mjs", "icons.mjs", "sprites.mjs", "render.mjs", "world.mjs", "simulation.mjs", "data.mjs"]
   }
 ]
