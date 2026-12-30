@@ -1,4 +1,4 @@
-import {gateAt,radius} from './course.mjs';
+import {gateAt,guideDots,radius} from './course.mjs';
 import {island,shimmer,loaded,boundary,material,sprite} from './scenery.mjs';
 
 export const colours = ['#ffffff','#ff5b66','#58c8ff','#ffdf42'];
@@ -384,29 +384,28 @@ function ball(c,p,id,active,t,r=radius) {
   c.restore();
 }
 
-function guide(c,aim) {
-  const {path,ball}=aim;
+function guide(c,h,p,angle,time) {
+  c.save();
+  for (const [i,dot] of guideDots(h,p,angle,time).entries()) {
+    c.globalAlpha=1-i*.11;
+    circle(c,dot.x,dot.y,3.6-i*.25,'#fff','#12332bbd',1.6);
+  }
+  // Keep a direction marker on the ball even when a rail hides all the dots.
+  c.globalAlpha=1;
+  c.translate(p.x,p.y);
+  c.rotate(angle);
   c.beginPath();
-  for (const [x,y,skip] of path) {
-    if (skip) c.moveTo(x,y);
-    else c.lineTo(x,y);
-  }
-  c.lineCap='round';
-  c.setLineDash([1,13]);
-  c.lineWidth=6;
-  c.strokeStyle='#1a535795';
+  c.moveTo(18,-7);
+  c.lineTo(30,0);
+  c.lineTo(18,7);
+  c.closePath();
+  c.fillStyle='#ffdc64';
+  c.fill();
+  c.lineJoin='round';
+  c.lineWidth=1.8;
+  c.strokeStyle=ink;
   c.stroke();
-  c.lineWidth=4;
-  c.strokeStyle='#fffff9';
-  c.stroke();
-  c.setLineDash([]);
-  const colour=ball.result==='water'?'#ff3140':ball.result==='cup'?'#ffea36':'white';
-  circle(c,ball.x,ball.y,13,null,ink,5);
-  circle(c,ball.x,ball.y,13,null,colour,3);
-  if (ball.result==='water') {
-    line(c,ball.x-5,ball.y-5,ball.x+5,ball.y+5,colour,4);
-    line(c,ball.x-5,ball.y+5,ball.x+5,ball.y-5,colour,4);
-  }
+  c.restore();
 }
 
 export function draw(h,r,time,shot,aim,burst) {
@@ -432,7 +431,6 @@ export function draw(h,r,time,shot,aim,burst) {
   if (Math.hypot((shot||p).x-h.cup[0],(shot||p).y-h.cup[1])<65) c.globalAlpha=.6;
   flag(c,...h.cup,t);
   c.restore();
-  if (aim) guide(c,aim);
   for (const [i,other] of r.players.entries()) {
     if (i===r.turn || other.scores[r.index] || !other.strokes) continue;
     c.globalAlpha=.58;
@@ -440,6 +438,7 @@ export function draw(h,r,time,shot,aim,burst) {
     c.globalAlpha=1;
   }
   if (!p.scores[r.index] && !shot?.result) ball(c,shot||p,r.turn,!shot,t);
+  if (aim) guide(c,h,p,aim.angle,time);
   if (burst && motion) {
     c.save();
     const f=burst.age;

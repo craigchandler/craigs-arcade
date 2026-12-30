@@ -1,5 +1,4 @@
 // The course is always 800 × 440. Only the camera turns in portrait.
-// The guide and the live shot use the same distances and fixed time step.
 export const radius = 10, step = 1 / 180, maxSpeed = 780;
 const grass = 255;
 const oval = (x, y, rx, ry) => ({x, y, rx, ry});
@@ -262,16 +261,19 @@ export function tick(h,b,time) {
   }
 }
 
-// Use the same fixed steps for aiming and live shots, including the moving
-// gates. Break the path across a tunnel instead of drawing through a wall.
-export function predict(h,lie,angle,power,time) {
-  const ball = launch(lie,angle,power);
-  const path = [[lie.x,lie.y]];
-  for (let i=0; !ball.result; i++) {
-    time += step;
-    tick(h,ball,time);
-    if (i%5===0 || ball.hit || ball.effect || ball.result)
-      path.push([ball.x,ball.y,ball.effect==='tunnel']);
+// A short sight line, independent of power. Stop at obstacles as they
+// appear now, leaving the player to judge banks and time moving gaps.
+export function guideDots(h,lie,angle,time) {
+  const dx=Math.cos(angle), dy=Math.sin(angle);
+  const barriers=[...h.rails,...h.walls,...h.gates.map(g=>gateAt(g,time))];
+  const dots=[];
+  // Spacing is smaller than a rail's width. Check the gap inside the
+  // aiming ring too, in case the ball is right up against the rail.
+  for (let d=7;d<=105;d+=14) {
+    const p={x:lie.x+dx*d,y:lie.y+dy*d};
+    if (barriers.some(w=>Math.hypot(...nearest(p,w))<=9) ||
+        h.bumpers.some(o=>Math.hypot(p.x-o.x,p.y-o.y)<=o.r)) break;
+    if (d>=35) dots.push(p);
   }
-  return {path,ball};
+  return dots;
 }

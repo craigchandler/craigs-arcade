@@ -1,4 +1,4 @@
-import {holes,par,step,launch,tick,predict,gateAt,nearest} from './course.mjs';
+import {holes,par,step,launch,tick,gateAt,nearest} from './course.mjs';
 import {key,start,fresh,restore,settle,total,teeOff,finished,complete} from './round.mjs';
 import {layout,loaded,rotation,draw,colours,holeMap} from './draw.mjs';
 
@@ -101,12 +101,8 @@ function cancel() {
   $('power').hidden=true;
   $('hint').hidden=false;
 }
-function aimAt(angle,power,assist=false) {
-  // Small angular dead zone towards the pin. Power stays entirely manual.
-  const direct=Math.atan2(hole.cup[1]-current().y,hole.cup[0]-current().x);
-  const delta=Math.atan2(Math.sin(angle-direct),Math.cos(angle-direct));
-  if (assist && Math.abs(delta)<.058) angle=direct;
-  aim={angle,power,...predict(hole,current(),angle,power,time)};
+function aimAt(angle,power) {
+  aim={angle,power};
   $('hint').hidden=true;
   $('power').hidden=false;
   $('percent').textContent=Math.round(power*100)+'%';
@@ -122,7 +118,7 @@ function pull(e) {
     return;
   }
   const reach=Math.min(176,Math.max(92,Math.min(innerWidth,innerHeight)*.285));
-  aimAt(Math.atan2(dy,dx)+rotation(),Math.min(1,(length-5)/reach),true);
+  aimAt(Math.atan2(dy,dx)+rotation(),Math.min(1,(length-5)/reach));
 }
 function shoot() {
   if (!aim || shot) return;
@@ -166,7 +162,10 @@ window.addEventListener('keydown',e=>{
   e.preventDefault();
   canvas.focus({preventScroll:true});
   if (e.key===' ' && aim) return shoot();
-  let angle=aim?.angle ?? Math.atan2(hole.cup[1]-current().y,hole.cup[0]-current().x);
+  // Start keyboard aim in the nearest of eight directions, then fine-tune.
+  const direction=Math.atan2(hole.cup[1]-current().y,hole.cup[0]-current().x);
+  const eighth=Math.PI/4;
+  let angle=aim?.angle ?? Math.round(direction/eighth)*eighth;
   let power=aim?.power ?? .5;
   const speed=e.shiftKey?5:1;
   if (e.key==='ArrowUp') power+=.01*speed;
@@ -232,7 +231,6 @@ function frame(now) {
       advance();
       accumulator-=step;
     }
-    if (aim && hole.gates.length) Object.assign(aim,predict(hole,current(),aim.angle,aim.power,time));
     paint();
   }
   requestAnimationFrame(frame);
@@ -277,7 +275,7 @@ function menu() {
 function help() {
   panel('How to play',`
     <p>Drag back from the ball or anywhere on the course. Pull further for more power. Release to putt or drag back to your starting point to cancel.</p>
-    <p>The dots predict your path. A gold ring means the ball will drop. Ease off if it rolls over the cup.</p>
+    <p>The dots show your starting direction. Use the power meter to judge distance. Ease off if the ball rolls over the cup.</p>
     <p>Bank off the rails or bounce off a life ring. Time your shot to clear the gates and windmill. Arrows on the turf point downhill.</p>
     <p>Sand slows the ball. Follow the gold ramps to jump water. A splash costs the shot and returns the ball. Enter a tunnel where the arrows point in and exit through its matching colour.</p>
     <p>Pass the device after each shot. Finished players sit out until the next hole. Fewest strokes wins.</p>

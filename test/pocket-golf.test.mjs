@@ -1,12 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {holes, par, launch, tick, step, predict, nearest, gateAt, inside, radius}
+import {holes, par, launch, tick, step, guideDots, nearest, gateAt, inside, radius}
   from '../docs/pocket-golf/course.mjs';
 import {start, teeOff, fresh, restore, settle, finished, complete, total}
   from '../docs/pocket-golf/round.mjs';
 
 const point = ([x,y])=>({x,y});
 const degrees = Math.PI/180;
+
+function playPutt(h,lie,angle,power,time=0) {
+  const b=launch(lie,angle,power);
+  while (!b.result) {
+    time+=step;
+    tick(h,b,time);
+  }
+  return b;
+}
 
 // Reference playthrough using whole degrees, integer power percentages and
 // optional waits in seconds. Clock starts at zero, as on a new tee.
@@ -62,7 +71,34 @@ test('all holes have distinct layouts, clear tees and pins, and gates within the
   }
 });
 
-test('replay every hole within par, matching the guide, scores and save after every putt',()=>{
+test('guide shows only a short starting direction, even on a winning line',()=>{
+  const h=holes[0], tee=point(h.tee);
+  const angle=-19*degrees;
+  const dots=guideDots(h,tee,angle,0);
+  assert.equal(dots.length,6);
+  for (const power of [.1,.7,1]) {
+    const b=launch(tee,angle,power);
+    for (const p of dots) {
+      const dx=p.x-tee.x, dy=p.y-tee.y;
+      assert.ok(Math.hypot(dx,dy)<=106);
+      assert.ok(dx*b.vx+dy*b.vy>0);
+      assert.ok(Math.abs(dx*b.vy-dy*b.vx)<1e-8);
+    }
+  }
+  assert.equal(playPutt(h,tee,angle,.7).result,'cup');
+  assert.deepEqual(guideDots({...h,cup:[200,287],water:[{x:200,y:287,rx:20,ry:20}]},tee,angle,0),dots);
+});
+
+test('guide stops at nearby obstacles without drawing banks or predicting gate timing',()=>{
+  const pier=holes[3];
+  assert.deepEqual(guideDots(pier,{x:47,y:220},Math.PI,0),[]);
+  assert.deepEqual(guideDots(pier,{x:201,y:220},0,0),[{x:236,y:220}]);
+  const drawbridge=holes[6], p={x:330,y:220};
+  assert.equal(guideDots(drawbridge,p,0,0).length,2);
+  assert.equal(guideDots(drawbridge,p,0,1).length,6);
+});
+
+test('replay every hole within par, checking scores and save after every putt',()=>{
   let data=fresh();
   const events=new Set();
   for (const [i,h] of holes.entries()) {
@@ -72,7 +108,6 @@ test('replay every hole within par, matching the guide, scores and save after ev
       assert.ok(!finished(data.round),h.name);
       const p=data.round.players[0];
       clock+=wait;
-      const preview=predict(h,p,angle*degrees,power/100,clock);
       const b=launch(p,angle*degrees,power/100);
       while (!b.result) {
         clock+=step;
@@ -81,7 +116,6 @@ test('replay every hole within par, matching the guide, scores and save after ev
         if (b.hit) events.add('bank');
         if (b.effect) events.add(b.effect);
       }
-      assert.deepEqual(preview.ball,b);
       assert.notEqual(b.result,'water',h.name);
       settle(data,b);
       assert.deepEqual(restore(JSON.parse(JSON.stringify(data))),data,h.name);
@@ -113,7 +147,7 @@ test('maximum-power drives and corner rebounds stay inside the playable boundary
 test('friction, sand, banks, downhill roll, water and speed-sensitive cup capture',()=>{
   const h={...holes[3],bumpers:[],cup:[730,220]};
   const p={x:200,y:200};
-  const putt=(course,power)=>predict(course,p,0,power,0).ball;
+  const putt=(course,power)=>playPutt(course,p,0,power);
   const grass=putt(h,.4);
   assert.ok(Math.abs(grass.x-390)<3);
   const bunker=putt({...h,sand:[{...p,rx:120,ry:60}]},.4);
@@ -124,16 +158,17 @@ test('friction, sand, banks, downhill roll, water and speed-sensitive cup captur
   assert.ok(bank.vx<0 && Math.abs(bank.vx)<700 && bank.x<=758);
   assert.equal(putt({...h,cup:[350,200]},.4).result,'cup');
   assert.equal(putt({...h,cup:[350,200]},.8).result,'rest');
-  assert.equal(predict(holes[4],point(holes[4].tee),0,.7,0).ball.result,'water');
+  assert.equal(playPutt(holes[4],point(holes[4].tee),0,.7).result,'water');
 });
 
-test('waiting for a gap in the moving barrier changes both guide and shot',()=>{
+test('waiting for a gap changes the shot while the distant guide stays the same',()=>{
   const h=holes[6], tee=point(h.tee);
-  const open=predict(h,tee,0,.68,0);
-  const closed=predict(h,tee,0,.68,1.5);
-  assert.equal(open.ball.result,'cup');
-  assert.equal(closed.ball.result,'rest');
-  assert.ok(closed.ball.x<h.gates[0].x);
+  const open=playPutt(h,tee,0,.68,0);
+  const closed=playPutt(h,tee,0,.68,1.5);
+  assert.deepEqual(guideDots(h,tee,0,0),guideDots(h,tee,0,1.5));
+  assert.equal(open.result,'cup');
+  assert.equal(closed.result,'rest');
+  assert.ok(closed.x<h.gates[0].x);
   assert.equal(tee.x,h.tee[0]);
 });
 
@@ -141,10 +176,10 @@ test('the large bunker on Sandy Toes stops a hard drive but allows a recovery pu
   const h=holes[1], tee=point(h.tee);
   const towardsCup=p=>Math.atan2(h.cup[1]-p.y,h.cup[0]-p.x);
   for (const [power,recoveryPower] of [[.88,.8],[1,.64]]) {
-    const drive=predict(h,tee,towardsCup(tee),power,0).ball;
+    const drive=playPutt(h,tee,towardsCup(tee),power);
     assert.equal(drive.result,'rest');
     assert.ok(inside(drive,h.sand[0]));
-    const recovery=predict(h,drive,towardsCup(drive),recoveryPower,0).ball;
+    const recovery=playPutt(h,drive,towardsCup(drive),recoveryPower);
     assert.equal(recovery.result,'cup');
   }
 });
@@ -207,8 +242,8 @@ test('life rings rebound and rotating sails change the shot with time',()=>{
   assert.ok(b.vx<0);
   const mill=holes[10];
   const angle=Math.atan2(mill.cup[1]-mill.tee[1],mill.cup[0]-mill.tee[0]);
-  const first=predict(mill,point(mill.tee),angle,.65,0).ball;
-  const later=predict(mill,point(mill.tee),angle,.65,1).ball;
+  const first=playPutt(mill,point(mill.tee),angle,.65,0);
+  const later=playPutt(mill,point(mill.tee),angle,.65,1);
   assert.ok(Math.hypot(first.x-later.x,first.y-later.y)>100);
 });
 
