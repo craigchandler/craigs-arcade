@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
-import { capacity, createRun, profile, step, settle, choose } from '../docs/beyond-the-map/simulation.mjs';
+import { decideRelic, capacity, createRun, profile, step, settle, choose } from '../docs/beyond-the-map/simulation.mjs';
 import { maxHealth } from '../docs/beyond-the-map/progress.mjs';
+import { guardians } from '../docs/beyond-the-map/atlas.mjs';
 import { loot } from '../docs/beyond-the-map/data.mjs';
 import { W, H, camp, index, distance, open, DANGER } from '../docs/beyond-the-map/world.mjs';
 
@@ -46,8 +47,10 @@ function follow(r,dest,careful,forage = false) {
   for (let i=0; i<route.length && !r.outcome && !target.taken;) {
     assert.ok(++ticks < 30000, 'No progress on seed ' + r.seed);
     // Keep bag targets stable when comparing capacity upgrades.
+    if (r.offer) decideRelic(r,r.offer===target);
     if (r.choice) choose(r,r.choice.includes('ward') ? 'ward' : r.choice.find(id => id !== 'satchel'));
     // On long trips take a short detour for visible berries when hurt.
+    if (target.taken) return;
     if (forage && p.health < maxHealth(r) && ticks % 20 === 1) {
       const berry = r.items.find(it => it.kind === 'fruit' && !it.taken && distance(it,p) < 3.5);
       if (berry && path(r,berry,true).route.length <= 5) {
@@ -72,6 +75,25 @@ function follow(r,dest,careful,forage = false) {
   }
 }
 
+// Approach a guardian, wait for the counter window, then turn around
+// after the dash. The pilot cannot attack through a wall or bypass the clock.
+function battle(r,b) {
+  follow(r,b.home,true,true);
+  const p=r.player;
+  for (let i=0;b.hp && !r.outcome && i<60*30;i++) {
+    if (r.offer) decideRelic(r,false);
+    if (r.choice) choose(r,r.choice[0]);
+    const d=distance(p,b), dash=d<2.35 && b.exposed;
+    if (b.armoured && b.state==='aim' && b.time<0.78 && d<2.9 && b.attack!=='twin') {
+      step(r,{x:Math.sin(b.angle),y:-Math.cos(b.angle)});
+      continue;
+    }
+    const approach=d>1.25 || dash;
+    step(r,{x:approach?(b.x-p.x)/(d||1):0,y:approach?(b.y-p.y)/(d||1):0,dash});
+    r.events.length=0;
+  }
+}
+
 export function expedition(seed,levels,careful,goals,loadout = {}) {
   const owned = Object.values(loadout);
   const save = profile({levels,loadout,owned,practice:Object.fromEntries(owned.map(id => [id,5])),trips:Object.keys(levels).length ? 1 : 0});
@@ -83,13 +105,18 @@ export function playTrip(save,seed,goals,careful = true) {
   if (goals === 'full' || goals === 'short') {
     const target = goals === 'full' ? capacity(r) : 6;
     while (!r.outcome && r.bag.length < target) {
-      const items = r.items.filter(it => !it.taken && loot[it.kind].value);
+      const items = r.items.filter(it => !it.taken && !loot[it.kind].curse && loot[it.kind].value);
       follow(r,items,careful);
       assert.ok(r.outcome || items.some(it => it.taken), 'No item on seed ' + seed);
     }
   } else for (const goal of goals) {
     if (r.outcome) break;
-    follow(r,typeof goal === 'number' ? r.rooms[goal] : r.items.find(it => it.kind === goal),careful,careful);
+    const boss=r.bosses.find(b=>guardians[b.kind].prize===goal);
+    if (boss) battle(r,boss);
+    if (r.outcome) break;
+    const target=typeof goal==='number' ? r.rooms[goal] : r.items.find(it=>it.kind===goal);
+    if (target && !target.taken) follow(r,target,careful,careful);
+    if (r.offer) decideRelic(r,r.offer===target);
   }
   if (!r.outcome) follow(r,camp,careful,careful && Array.isArray(goals));
   const result = settle(r,save);

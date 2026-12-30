@@ -1,7 +1,9 @@
 import { biomes, monsters, upgrades, training, loot, blessings } from './data.mjs';
 
+import {guardians,paths,technique,buildings,cargo,feats} from './atlas.mjs';
+
 export const MAX_HP = 4;
-export const journalKeys = [...biomes.map(b => b.name), ...Object.keys(monsters), ...Object.keys(loot)];
+export const journalKeys = [...biomes.map(b => b.name), ...Object.keys(monsters), ...Object.keys(guardians), ...Object.keys(loot)];
 export const slots = [...new Set(Object.values(training).map(t => t.slot))];
 const validInt = (n, max = 1e9) => Number.isSafeInteger(n) && n >= 0 && n <= max ? n : 0;
 
@@ -41,7 +43,12 @@ export function profile(data) {
   }
   const practice = {};
   for (const id of owned) practice[id] = validInt(data?.practice?.[id],masteryGoals.at(-1));
-  return { version:2, levels, known, owned, loadout, practice, bank: validInt(data?.bank), trips: validInt(data?.trips),
+  const records = (obj,keys,limit) => Object.fromEntries(keys.map(k=>[k,validInt(obj?.[k],limit)]));
+  const research = records(data?.research,Object.keys(monsters),3);
+  const branches = records(data?.branches,Object.keys(paths),3);
+  const path=Object.hasOwn(paths,data?.path) && branches[data.path] ? data.path : '';
+  const stats=records(data?.stats,['hauls','counters','bosses']);
+  return { version:3, medals:validList(data?.medals,Object.keys(feats)), branches,path,research,stats,contracts:validInt(data?.contracts), levels, known, owned, loadout, practice, bank: validInt(data?.bank), trips: validInt(data?.trips),
     best: validInt(data?.best), muted: data?.muted === true };
 }
 
@@ -85,9 +92,9 @@ export function purchase(save,id) {
 
 export const trained = (r,id) => r.loadout[training[id].slot] === id;
 export const maxHealth = r => MAX_HP + (training[r.loadout.trade]?.hearts || 0);
-export const recovery = r => r.skills[r.loadout.trade]?.recovery ?? 0.35;
+export const recovery = r => r.skills[r.loadout.trade]?.recovery ?? (r.base.has('Vault') ? 0.45 : 0.35);
 export const perk = (r,id,field) => r.perks.includes(id) ? blessings[id][field] : 0;
-export const capacity = r => packSize(r.levels.pack) + perk(r,'satchel','slots') +
+export const capacity = r => (technique(r,'hunter',2) && r.gems.size>=3 ? 2 : 0) + packSize(r.levels.pack) + perk(r,'satchel','slots') +
   (r.skills[r.loadout.guard]?.slots || 0) + (r.skills[r.loadout.trade]?.slots || 0);
 
 export function tradeProgress(r) {
@@ -114,10 +121,12 @@ function premium(r,base) {
 }
 
 export function appraisal(r) {
-  const base = r.bag.reduce((sum,id) => sum + loot[id].value,0);
+  const base = r.bag.reduce((sum,id) => sum + loot[id].value,r.pressed);
+  const moon = r.weather==='moon' ? Math.floor(base*0.25) : 0;
+  const contract = r.contract.done(r) ? r.contract.coins : 0;
   const gold = Math.min(blessings.luck.cap,Math.floor(base*perk(r,'luck','bonus')));
   const bonus = premium(r,base);
-  return { base, gold, bonus, total:base+gold+bonus, rescued:Math.floor((base+gold)*recovery(r)) };
+  return { base, gold, bonus, moon, contract, total:base+gold+bonus+moon+contract, rescued:Math.floor((base+gold)*recovery(r)) };
 }
 export const value = r => appraisal(r).total;
 
@@ -125,7 +134,7 @@ export function settle(r, save) {
   if (!r.outcome || r.settled) return;
   r.settled = true;
   const safe = r.outcome === 'home';
-  const {total,rescued,bonus,gold} = appraisal(r);
+  const {total,rescued,bonus,gold,moon,contract} = appraisal(r);
   const amount = safe ? total : rescued;
   const entries = new Set(r.finds);
   if (safe) for (const id of r.bag) if (loot[id].relic) entries.add(id);
@@ -135,12 +144,21 @@ export function settle(r, save) {
   save.bank += amount;
   if (safe) save.best = Math.max(save.best,amount);
   const promoted = [];
-  if (safe && r.bag.filter(id => !loot[id].refresh).length >= practiceItems) {
+  if (safe && cargo(r) >= practiceItems) {
     for (const id of Object.values(r.loadout)) {
       if (!save.owned.includes(id) || save.practice[id] >= masteryGoals.at(-1)) continue;
       if (masteryGoals.includes(++save.practice[id])) promoted.push(id);
     }
   }
+  save.stats.counters+=r.counters;
+  save.stats.bosses+=r.defeated.length;
+  for (const id of r.studied) save.research[id]=Math.min(3,save.research[id]+1);
+  if (safe && contract) save.contracts++;
+  if (safe && cargo(r)>=6) save.stats.hauls++;
+  const built=buildings.filter(b=>b.ready(save) && !r.base.has(b.building)).map(b=>b.building);
+  const medals = safe && r.known.has('star') ?
+    Object.keys(feats).filter(k=>!save.medals.includes(k) && feats[k].done(r)) : [];
+  save.medals.push(...medals);
   save.trips++;
-  return { safe, promoted, amount, fresh, unlocked, bonus:safe ? bonus : 0, gold:safe ? gold : 0 };
+  return { safe, promoted, built, medals, moon:safe ? moon : 0, contract:safe ? contract : 0, amount, fresh, unlocked, bonus:safe ? bonus : 0, gold:safe ? gold : 0 };
 }

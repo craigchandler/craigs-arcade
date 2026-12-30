@@ -235,6 +235,17 @@ export function treasure(id) {
     '...#wbwtbtwbp#...','...#wbbwtwbbp#...','...#wbpbwbpbp#...','..#############..',
     '.#wwwwwwwwwwwbb#.','#bbbbbbbbbbbbbbp#','#################'
   ],{...pal,t:'#3effe8'});
+  if (info.curse) return pixels([
+    '......###......','.....#waw#.....','......#a#......','....##www##....','...#wtwtttt#...',
+    '..#wtwwttttt#..','..#wttt##ttt#..','..#wtt#rr#tt#..','..#tttt##ttt#..','..#ttttttttt#..',
+    '.#wwaaaaaaaaa#.','#ggggggggggggg#','.#############.','......#g#......','.......#.......'
+  ],pal);
+  if (info.trophy) return pixels([
+    '........#........','.......#w#.......','......#www#......','......#wtw#......','.....#wwttw#.....',
+    '...##wwttttw##...','###wwttgaagttw###','#wwtttgawwagtttw#','##ttttgawwagttt##',
+    '..##wttgaagtt##..','....#wtttttw#....','.....#wtttw#.....','.....#ttttt#.....',
+    '......#ttt#......','.......#t#.......','........#........'
+  ],pal);
   if (info.relic) return pixels([
     '.......###.......','......#waw#......','....##waoaw##....','..##waagogaaw##..',
     '..#waogggggoaw#..','..#aog#####goa#..','.#wag#wwttt#gaw#.','.#ag#wwttttt#ga#.',
@@ -249,6 +260,19 @@ export function monster(id) {
   const palette = { '#':ink, w:'#fffeda', f:'#fff563', r:'#ed3850', a:'#ff806b', p:'#ab2860',
     l:'#90d352', g:'#1b8258', b:'#795093', s:'#bb91ce', t:'#555b79', c:'#b9cec2', o:'#f59249' };
   const sprites = {
+    jackal:['..##............##..','..#o##........##o#..','..#oaa########aao#..',
+    '...#aaooooooooaa#...','..#ooottoooottooo#..','..#oo##oooooo##oo#..',
+    '..#oofw##oo##wfoo#..','..#awww######wwwa#..','...#twwww##wwwwt#...','..#ootw######wtoo#..',
+    '.#oo##ttwwwwtt##oo#.','..##..########..##..'],
+    urchin:['........##........','...#...#ww#...#...','..#w###wssw###w#..','..#ws#ssbbss#sw#..',
+    '...#ssbbbbbbss#...','###sbb######bbs###','#wwsb#rffffr#bsww#','.##sb#rr##rr#bs##.',
+    '..#ssb######bss#..','.#ws#bbbbbbbb#sw#.','.#w#.#ssbbss#.#w#.','..#...##ww##...#..','........##........'],
+    gecko:['...##........##....','..#fo########of#...','..#faooooroooaf#...','..#fo##oooo##of#...',
+    '...#ow#oooo#wo#....','##.#oo######oo#.##.','#o##rroorroorr##o#.','.##.#rrroorrr#.##..',
+    '...#o#rrrrrr#o#....','..#oo##rrro##oo#...','...##..#ao#..##....','........##.........'],
+    shade:['.......####.......','.....##wssb##.....','....#wssssbbb#....','...#wsbbbbbbbt#...',
+    '...#sb#######b#...','...#b##rr#rr##t#..','..#sb########bt#..','..#sbb##ww##bbbt#.',
+    '..#bbbbb##bbbbtt#.','.#sbtbbbtbbbbtbt#.','.#bt##bbtbbt#t#b#.','.#t#..#ttbt#.#..#.','.#....#tbt#.......','.......##.........'],
     slime:['.......#####......','.....##aarrr##....','....#awwaaarrr#...','...#awaaarrrrrr#..',
       '..#aaarrrrrrrrr#..','..#arr##rrrr##rr#.','.#arr#ww#rr#ww#r#.','.#rrr####rr####r#.',
       '#rrprrrrrrrrrrrpr#','#rprrr######rrrrp#','#ppprrrraarrrrppp#','.##pppppppppppp##.','...############...'],

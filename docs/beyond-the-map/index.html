@@ -23,6 +23,7 @@
     </div>
     <header>
       <h1 aria-label="Beyond the Map"><canvas id="title"></canvas></h1>
+      <button class="panel" id="brief" aria-label="View conditions and contract"></button>
       <div id="zone" class="panel"><i data-icon="tent"></i><span id="place">Base Camp</span></div>
       <div id="compass" class="panel" hidden><span id="needle">↑</span><span id="target"></span></div>
     </header>
@@ -31,6 +32,7 @@
       <button id="journal" class="panel" aria-label="Journal" title="Journal (J)"><i data-icon="book"></i></button>
       <button id="pause" class="panel" aria-label="Pause" title="Pause (Esc)"><i data-icon="pause"></i></button>
     </nav>
+    <div id="boss" class="panel" hidden></div>
     <div id="hint" class="panel" role="status" hidden></div>
     <button id="shop" class="gold"><i data-icon="hammer"></i>Upgrades</button>
     <button id="home" class="panel" hidden aria-pressed="false"><i data-icon="tent"></i><span>Trail home</span></button>

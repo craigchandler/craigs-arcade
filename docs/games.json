@@ -34,6 +34,6 @@
     "category": "Roguelite",
     "players": 1,
     "cover": "cover.webp",
-    "assets": ["game.css", "game.mjs", "icons.mjs", "sprites.mjs", "render.mjs", "world.mjs", "simulation.mjs", "progress.mjs", "data.mjs"]
+    "assets": ["game.css", "game.mjs", "icons.mjs", "sprites.mjs", "render.mjs", "world.mjs", "simulation.mjs", "progress.mjs", "data.mjs", "atlas.mjs", "guardians.mjs", "art.mjs", "almanac.mjs"]
   }
 ]

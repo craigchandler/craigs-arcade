@@ -1,5 +1,9 @@
 import { biomes, upgrades } from './data.mjs';
 
+import { skyFor, guardians } from './atlas.mjs';
+
+export const BACKTRACK = 9, FLOOD = 10, SKY_GATE = 11;
+export const summit = {x:55,y:6};
 const rowsPerZone = 5, spacing = 16;
 const zoneHeight = rowsPerZone * spacing;
 export const W = 111, H = 35 + zoneHeight * biomes.length;
@@ -27,10 +31,14 @@ export function randomSource(seed) {
 
 export function open(tile, levels) {
   return tile === GRASS || tile === PATH || tile === BRIDGE || tile === DANGER ||
-    tile === SECRET || !!levels[gates[tile]];
+    tile === SECRET || (tile === BACKTRACK && !!levels.returnGate) ||
+    (tile === SKY_GATE && !!levels.summit) || !!levels[gates[tile]];
 }
 
-export function generate(seed, tutorial = true) {
+export function generate(seed, tutorial = true, unlocked = false) {
+  const weather = skyFor(seed), rollEvent = randomSource(seed ^ 0x913df2);
+  const bosses = [], shortcuts = [], flooded = [];
+  const blocked = [];
   const random = randomSource(seed);
   const pick = list => list[Math.floor(random() * list.length)];
   const between = (a, b) => a + Math.floor(random() * (b - a + 1));
@@ -70,12 +78,16 @@ export function generate(seed, tutorial = true) {
   for (const { a, b, roll } of links.sort((l, r) => l.roll - r.roll)) {
     const extra = root(a.id) === root(b.id);
     const style = styles[b.zone];
-    if (extra && random() < (style === 'loops' ? 0.32 : 0.58)) continue;
+    if (extra && random() < (style === 'loops' ? 0.32 : 0.58)) {
+      blocked.push({a,b});
+      continue;
+    }
     parent[root(a.id)] = root(b.id);
     const vertical = a.col === b.col;
     const bend = roll < 0 ? 0 : style === 'winding' ? pick([-4,-3,3,4]) : between(-3, 3);
     const width = 1.7 + random() * 0.8;
     const lock = extra && random() < 0.35 ? zoneGate(b.zone) : 0;
+    const water = weather === 'flood' && extra && !lock && rollEvent()<0.55;
     const hazard = roll > 0 && !lock && random() < 0.48 + b.zone * 0.08;
     for (let step = 0; step <= 32; step++) {
       const t = step / 32, d = Math.sin(t * Math.PI) * bend;
@@ -84,6 +96,7 @@ export function generate(seed, tutorial = true) {
       paint(x, y, width, GRASS);
       paint(x, y, 0.94, PATH);
       if (step === 16) {
+        if (water) edgeFeatures.push({x,y,vertical,tile:FLOOD});
         if (hazard) {
           const offset = pick([-1, 1]);
           // Offset patches leave a dry shoulder for careful walkers.
@@ -94,12 +107,35 @@ export function generate(seed, tutorial = true) {
       }
     }
   }
+  // Apply bridge closures last, so a hazard cannot paint over water.
+  edgeFeatures.sort((a,b)=>a.tile-b.tile);
   for (const {x, y, vertical, tile} of edgeFeatures) {
     if (tile === DANGER) paint(x, y, 1.52, tile);
     else for (let k = -3; k <= 3; k++) {
       const i = index(x + (vertical ? k : 0), y + (vertical ? 0 : k));
-      if (ground[i]) ground[i] = tile;
+      if (ground[i]) {
+        ground[i] = tile;
+        if (tile===FLOOD) flooded.push(i);
+      }
     }
+  }
+
+  // Only carve return gates on missing links, never across the spanning tree.
+  for (const {a,b} of blocked) {
+    if (Math.min(a.r,b.r)<2 || rollEvent()>0.64) continue;
+    const vertical=a.col===b.col;
+    const x=Math.round((a.x+b.x)/2), y=Math.round((a.y+b.y)/2);
+    const cells=[-1,0,1].map(k=>index(x+(vertical?k:0),y+(vertical?0:k)));
+    if (cells.some(i=>ground[i]!==WOOD)) continue;
+    for (let i=1;i<16;i++) {
+      const px=Math.round(a.x+(b.x-a.x)*i/16), py=Math.round(a.y+(b.y-a.y)*i/16);
+      for (const d of [-1,0,1]) {
+        const pos=index(px+(vertical?d:0),py+(vertical?0:d));
+        if (!ground[pos]) ground[pos]=d ? GRASS : PATH;
+      }
+    }
+    for (const i of cells) ground[i]=BACKTRACK;
+    shortcuts.push({x,y});
   }
 
   const exits = [2,6,8,12];
@@ -111,6 +147,7 @@ export function generate(seed, tutorial = true) {
     const seal = pick(row(rowsPerZone));
     place(biomes[z].seal, seal.x, seal.y);
     seal.seal = true;
+    bosses.push(makeBoss(['stag','crab','bird'][z],seal.x,seal.y-1));
     for (const r of [2, 4]) {
       const stone = z === 0 && r === 2 ? rooms[firstStone] : pick(row(r));
       stone.stone = true;
@@ -145,6 +182,7 @@ export function generate(seed, tutorial = true) {
       ground[index(pos.x,pos.y)] = tile;
     };
     const cache = !near && !stone && !seal && random() < 0.16 + 0.05 * zone;
+    room.cache = cache;
     const layout = room.layout = (near && stone) ? 'meadow' : pick(biome.layouts);
     // The ford has two narrow crossings. Barricades give cover. In a
     // gauntlet, alternating patches reward cutting diagonally between them.
@@ -186,6 +224,53 @@ export function generate(seed, tutorial = true) {
     } else spawn(kind,point(0,0),vertical);
   }
 
+  // Keep event rolls isolated from the terrain random stream.
+  for (const room of rooms.filter(r=>r.seal)) {
+    // Give the boss and its escort room for dodging.
+    enemies.splice(enemies.findIndex(m=>distance(m,room)<2),1);
+    for (let dx=-2;dx<=2;dx++) for (let dy=-2;dy<=2;dy++)
+      ground[index(room.x+dx,room.y+dy)]=GRASS;
+  }
+  // Enrich an existing pocket. Event loot shouldn't fill a fresh pack for free.
+  function enrich(kind,m) {
+    const item=items.find(it=>['amber','ore','jade','opal','ruby'].includes(it.kind) && distance(m,it)<5);
+    if (item) Object.assign(item,{kind,x:m.x,y:m.y});
+  }
+  for (let zone=0;zone<3;zone++) {
+    const candidates=rooms.filter(r=>r.zone===zone && !r.stone && !r.seal && r.r>=3);
+    const special=candidates.filter(r=>r.cache);
+    const from=special.length?special:candidates;
+    const shrine=from[Math.floor(rollEvent()*from.length)];
+    place(['bell','lyre','horn'][zone],shrine.x,shrine.y);
+    const guards=enemies.filter(m=>candidates.some(r=>distance(m,r)<4));
+    for (const [i,m] of guards.entries()) {
+      if (i%6===1) m.kind=['jackal','urchin','gecko'][zone];
+      m.elite = rollEvent() < (weather==='moon'?0.44:0.07+zone*0.04);
+      if (weather==='migration' && i%5===2) {
+        enrich('gold',m);
+        const leader=guards[i-1];
+        m.kind='jackal';
+        m.x=leader.x+1;
+        m.y=leader.y;
+        if (!open(ground[index(m.x,m.y)],{})) m.x=leader.x;
+        m.home={x:m.x,y:m.y};
+        leader.kind='slime';
+      }
+      if (weather==='gold' && i%4===0) {
+        m.elite=true;
+        enrich('gold',m);
+      }
+    }
+  }
+  if (weather==='fog') for (const r of rooms.filter(r=>r.stone)) enrich('light',{x:r.x+1,y:r.y});
+  // The observatory lies beyond all three regions. Its gate only opens
+  // on a new expedition after the three seals are in the journal.
+  const north=rooms[77];
+  for (let y=summit.y;y<north.y;y++) paint(summit.x,y,1.3,GRASS);
+  paint(summit.x,summit.y,5.1,GRASS);
+  for (let d=-1;d<=1;d++) ground[index(summit.x+d,12)]=SKY_GATE;
+  if (unlocked) bosses.push(makeBoss('oracle',summit.x,summit.y));
+
   // A recognisable landmark on every seed. Four safe exits, one over water.
   const { x, y } = camp;
   paint(x, y, 5.35, GRASS);
@@ -212,10 +297,18 @@ export function generate(seed, tutorial = true) {
   place(sample('amber'), x + 4.18, y + 0.45);
   place(sample('jade'), x, y - 5);
   place(sample('amber'), x + 0.4, y + 5);
-  return { ground, items, enemies, rooms, vaults };
+  const accessible = items.filter(it=>ground[index(it.x,it.y)]!==FLOOD);
+  return { ground, items:accessible, enemies, rooms, vaults, weather, bosses, shortcuts, flooded };
+}
+
+function makeBoss(kind,x,y) {
+  return {kind,x,y,home:{x,y},state:'idle',time:0,phase:0,hp:guardians[kind].hearts};
 }
 
 export function gateHint(tile) {
+  if (tile===BACKTRACK) return 'Carry a seal to open blue gates';
+  if (tile===FLOOD) return 'Flooded · detour or equip Engineer';
+  if (tile===SKY_GATE) return 'Bank all three seals to enter';
   return tile === SECRET ? 'Shimmering leaves · walk through' :
     'Requires ' + upgrades[gates[tile]].name.toLowerCase();
 }

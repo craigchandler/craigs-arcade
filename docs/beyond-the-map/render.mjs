@@ -1,7 +1,10 @@
 import { biomes, monsters, loot } from './data.mjs';
-import { W, H, index, region, randomSource, camp, WOOD, PATH, RIVER, BRIDGE, DANGER, VINES, GAP, SECRET, gates } from './world.mjs';
+import { W, H, index, region, randomSource, camp, WOOD, PATH, RIVER, BRIDGE, DANGER, VINES, GAP, SECRET, gates, FLOOD, BACKTRACK, SKY_GATE, summit } from './world.mjs';
 import { hazardAt } from './simulation.mjs';
 import { stamp, box, oval, tree, tent, signs, fire, monster, treasure, explorer } from './sprites.mjs';
+
+import { guardians, patterns, technique } from './atlas.mjs';
+import { monarch, wilds, atmosphere, campDetails } from './art.mjs';
 
 const T = 24, chunk = 8 * T;
 const theme = y => biomes[region(y)].theme;
@@ -24,7 +27,7 @@ const hash = (x,y) => {
 const isCampProp = (x,y) => y === camp.y - 1 && [-3,-2,2].includes(x - camp.x);
 const ripple = (x,y) => Math.sin(x * 0.068 + Math.cos(y * 0.06)) + Math.cos(y * 0.104 - x * 0.05);
 
-function groundStamp(r, cx, cy, trees, shrubs) {
+function groundStamp(r, cx, cy, trees, shrubs, accents) {
   return stamp(chunk, chunk, c => {
     const ox = cx * chunk, oy = cy * chunk;
     const tile = (x,y) => r.ground[index(x,y)] ?? WOOD;
@@ -85,7 +88,7 @@ function groundStamp(r, cx, cy, trees, shrubs) {
     }
     for (let y = cy*8-1; y <= cy*8+9; y++) for (let x = cx*8-1; x <= cx*8+9; x++) {
       const i = x*T-ox, j = y*T-oy, t = tile(x,y), z = theme(y);
-      if (t === RIVER || t === BRIDGE) {
+      if (t === RIVER || t === FLOOD || t === BRIDGE) {
         box(c,i-12,j-12,24,24,'#268fae');
         for (let k = 0; k < 50; k++) {
           box(c,i+n(20)-12,j+n(24)-12,2+n(5),1+n(2),['#27acc3','#35bccc','#2688ab','#247da4'][n(4)]);
@@ -126,6 +129,10 @@ function groundStamp(r, cx, cy, trees, shrubs) {
       const h = hash(x,y), z = theme(y);
       const i = x*T-ox+h%9-4, j = y*T-oy+(h>>5)%7;
       const edge = tile(x,y-1) !== WOOD;
+      if (h%10<(z===0?1:z===1?5:7)) {
+        c.drawImage(accents[z][h%4],i-26,j-48);
+        continue;
+      }
       if (edge || (x + y)%2 === 0 && h%5 > 0) {
         c.drawImage(shrubs[z][h%4],i-26,j-48);
         if (edge) continue;
@@ -160,10 +167,30 @@ function spark(c,x,y,col) {
 
 function feature(c,r,tile,x,y,i,j,time) {
   const seed = hash(x,y);
-  if (tile === RIVER) {
+  if (tile===BACKTRACK || tile===SKY_GATE) {
+    const sky=tile===SKY_GATE, unlocked=sky?r.levels.summit:r.levels.returnGate;
+    const tint=sky?'#ffc5ff':'#74e8ff';
+    box(c,i-12,j-12,24,24,unlocked?'#37778e':'#21314b');
+    for(let m=0;m<3;m++) {
+      const a=j-10+m*8;
+      box(c,i-11,a,22,6,unlocked?'#63aebd':'#324769');
+      box(c,i-11,a,22,1,tint);
+    }
+    if (!unlocked) {
+      box(c,i-5,j-3,11,9,'#13233c');
+      box(c,i-3,j-7,7,6,tint);
+      box(c,i-2,j-6,5,3,'#13233c');
+      box(c,i-5,j-2,11,8,tint);
+      box(c,i-1,j,3,4,'#13233c');
+    } else spark(c,i,j+Math.sin(time*4)*5,'#ffffff');
+  }
+  if (tile === RIVER || tile===FLOOD) {
     for (let k = 0; k < 4; k++) {
       const offset = (time * 10 + seed%241 + 7*k) % 24;
       box(c,i-10+((seed>>k)&15),j-12+offset,3+k,1,k%2 ? '#97ecde':'#4ad5ec');
+    }
+    if (tile===FLOOD) {
+      for(let dy=-8;dy<=8;dy+=8) box(c,i-10+Math.sin(time*5+dy)*3,j+dy,15,1,'#97eaff');
     }
     if (seed%5 === 0) {
       oval(c,i,j,5,3,'#20876c');
@@ -235,6 +262,7 @@ function attack(c,m,x,y) {
   c.translate(x,y);
   const colour = m.time < 0.3 ? '#ff342d99':'#e923334a';
   if (def.behaviour === 'lob') {
+    if (m.second) circle(c,(m.second.x-m.x)*T,(m.second.y-m.y)*T,def.range*T,colour,'#ffcf86');
     c.translate((m.target.x-m.x)*T,(m.target.y-m.y)*T);
     circle(c,0,0,def.range*T,colour,'#ffcf86');
     circle(c,0,0,def.range*T*m.time/def.windup,'transparent','#ffdf9f');
@@ -248,7 +276,7 @@ function attack(c,m,x,y) {
   else {
     c.rotate(m.angle);
     const bolts = def.behaviour === 'guard';
-    for (const a of bolts ? [0,-0.48,0.48] : [0]) {
+    for (const a of bolts ? (def.rays || [0,-0.48,0.48]) : [0]) {
       c.save();
       c.rotate(a);
       const size = bolts ? 7 : 15;
@@ -261,6 +289,38 @@ function attack(c,m,x,y) {
   c.restore();
 }
 
+function drawGuardian(c,b,X,Y,art,time) {
+  const x=X(b.x),y=Y(b.y), def=guardians[b.kind];
+  if (b.state==='aim') {
+    const a=patterns[b.attack], colour=b.time<0.32?'#f6363b98':'#fd304454';
+    for (const target of b.targets) {
+      circle(c,X(target.x),Y(target.y),a.radius*T,colour,'#ffaaa3');
+      circle(c,X(target.x),Y(target.y),a.radius*T*b.time/a.time,'transparent','#fff5b2');
+    }
+    if (a.waveSpeed) {
+      for (let i=0;i<2;i++) circle(c,x,y,12+i*16+(1-b.time/a.time)*20,colour,'#ffcf87');
+    } else if (a.rays || b.attack==='rush') {
+      for (const offset of a.rays || [0]) {
+        c.save(); c.translate(x,y); c.rotate(b.angle+offset);
+        const h=a.rays?8:21,range=(a.range||8)*T;
+        box(c,0,-h,range,2*h,colour);
+        box(c,0,-1,range*(1-b.time/a.time),2,'#ffe489');
+        c.restore();
+      }
+    }
+  }
+  const ready=b.exposed;
+  oval(c,x,y,26,7,'#160d36a8');
+  if (ready) {
+    glow(c,x,y-16,46,'#ffdb66c0');
+    circle(c,x,y,T*1.45,'#ffd54644','#fff098');
+  }
+  c.drawImage(art,x-32,y-52,64,58);
+  const width=def.hearts*11;
+  box(c,x-width/2-2,y-55,width+3,7,'#16162e');
+  for(let j=0;j<def.hearts;j++) box(c,x-width/2+j*11,y-53,10,3,j<b.hp?ready?'#ffe159':b.armoured?'#ddefff':def.colour:'#393549');
+}
+
 export function renderer(canvas) {
   const c = canvas.getContext('2d',{ alpha:false });
   const trees = grass.map((_,z) => Array.from({length:10},(_,i) => tree(z,i)));
@@ -270,7 +330,10 @@ export function renderer(canvas) {
   const gems = {}, foes = {};
   for (const id in loot) gems[id] = treasure(id);
   for (const id in monsters) foes[id] = monster(id);
+  const accents = grass.map((_,z)=>[0,1,2,3].map(i=>wilds(z,i)));
+  const courts = Object.fromEntries(Object.keys(guardians).map(id=>[id,Array.from({length:8},(_,i)=>monarch(id,i))]));
   const cache = new Map();
+  let revision;
   let previous;
   function resize() {
     const { clientWidth:w, clientHeight:h } = canvas;
@@ -282,7 +345,8 @@ export function renderer(canvas) {
   resize();
   window.addEventListener('resize',resize);
   return (r,time,route,fx) => {
-    if (r !== previous) cache.clear();
+    if (r !== previous || revision!==r.revision) cache.clear();
+    revision=r.revision;
     previous = r;
     const p = r.player, w = canvas.width, h = canvas.height;
     const ox = Math.round(p.x*T-w/2), oy = Math.round(p.y*T-h*0.535);
@@ -292,7 +356,7 @@ export function renderer(canvas) {
         const id = i+j*100;
         if (!cache.has(id)) {
           if (cache.size > 60) cache.delete(cache.keys().next().value);
-          cache.set(id,groundStamp(r,i,j,trees,shrubs));
+          cache.set(id,groundStamp(r,i,j,trees,shrubs,accents));
         }
         c.drawImage(cache.get(id),i*chunk-ox,j*chunk-oy);
       }
@@ -303,6 +367,13 @@ export function renderer(canvas) {
         if (tile >= RIVER && tile !== BRIDGE) feature(c,r,tile,i,j,X(i),Y(j),time);
       }
     }
+    if (r.player.y<22) {
+      const x=X(summit.x),y=Y(summit.y);
+      circle(c,x,y,114,'#261849','#9372cb');
+      for (let rad=36;rad<=108;rad+=36) circle(c,x,y,rad,'transparent','#a991eb88');
+      for(let k=0;k<36;k++) spark(c,x+Math.cos(k*2.4)*Math.sqrt(k)*17,y+Math.sin(k*2.4)*Math.sqrt(k)*17,'#ecdfff');
+    }
+    atmosphere(c,r,w,h,time,ox,oy);
     for (const [i,pt] of route.entries()) {
       if (i < 1 || i > 15) continue;
       const x = X(pt.x), y = Y(pt.y);
@@ -311,6 +382,7 @@ export function renderer(canvas) {
     }
     const tx = X(camp.x), ty = Y(camp.y);
     if (Math.abs(tx-w/2) < w/2+130 && Math.abs(ty-h/2) < h/2+140) {
+      campDetails(c,tx,ty,time,r);
       c.drawImage(tentArt,tx-112,ty-98);
       c.drawImage(sign,tx+67,ty-67);
       const campfire = Math.floor(time*8)%4;
@@ -323,8 +395,9 @@ export function renderer(canvas) {
       if (r.active) circle(c,tx,ty,1.92*T,'#fff4a518','#fffe9f');
     }
     for (const f of r.fields) {
+      if (f.age<0) continue;
       const x = X(f.x), y = Y(f.y), radius = f.radius*T;
-      if (monsters[f.kind].waveSpeed) {
+      if ((f.attack ? patterns[f.attack] : monsters[f.kind]).waveSpeed) {
         circle(c,x,y,radius,'transparent','#ff5c39');
         c.lineWidth = 9;
         c.stroke();
@@ -336,8 +409,10 @@ export function renderer(canvas) {
     }
     for (const item of r.items) {
       const x = X(item.x), y = Y(item.y);
-      if (item.taken || x < -20 || y < -20 || x > w+20 || y > h+25) continue;
+      if (item.taken || item.declined || x < -20 || y < -20 || x > w+20 || y > h+25) continue;
       const art = gems[item.kind], info = loot[item.kind];
+      if (r.weather==='fog' && !r.seen[index(item.x,item.y)]) continue;
+      if (info.curse) circle(c,x,y-5,15+Math.sin(time*4),'#5a107576','#ec92ff');
       if (info.relic && !info.seal && !r.seen[index(item.x,item.y)]) continue;
       const bob = Math.round(Math.sin(time*3+item.x)*1.7);
       oval(c,x,y+3,7,2,'#17372d66');
@@ -349,11 +424,17 @@ export function renderer(canvas) {
       const x = X(m.x), y = Y(m.y);
       if (x < -220 || y < -220 || x > w+220 || y > h+220) continue;
       if (m.state === 'aim') attack(c,m,x,y);
+      if (m.hunter) glow(c,x,y-7,32,'#ff5efbda');
       const art = foes[m.kind];
       oval(c,x,y,12,4,'#182b3a77');
       const resting = ['rest','stunned','trapped'].includes(m.state);
       const size = resting ? 11 : art.height+4+Math.round(Math.sin(time*6));
       c.drawImage(art,x-13,y-size+2,26,size);
+      if (m.elite) {
+        box(c,x-7,y-size-3,14,5,'#643b2b');
+        box(c,x-6,y-size-2,12,3,'#ffc845');
+        for(const k of [-5,0,5]) box(c,x+k-1,y-size-5,3,4,'#fff074');
+      }
       if (m.state === 'aim') {
         box(c,x-2,y-size-13,4,8,'#ff352b');
         box(c,x-2,y-size-3,4,3,'#ff352b');
@@ -363,6 +444,16 @@ export function renderer(canvas) {
         box(c,x-12,y-7,24,1,'#ffdc85');
       } else if (resting) spark(c,x+Math.sin(time*6)*6,y-17,'#fff880');
     }
+    if (r.lure) {
+      c.globalAlpha=0.65;
+      c.drawImage(chars[0][1],X(r.lure.x)-12,Y(r.lure.y)-27);
+      c.globalAlpha=1;
+      circle(c,X(r.lure.x),Y(r.lure.y),14,'#44fffc22','#99ffff');
+    }
+    for (const b of r.bosses) {
+      if (b.hp && Math.abs(b.x-p.x)<19 && Math.abs(b.y-p.y)<19)
+        drawGuardian(c,b,X,Y,courts[b.kind][Math.floor(time*8)%8],time);
+    }
     for (const shot of r.shots) {
       const x = X(shot.x), y = Y(shot.y);
       oval(c,x,y,6,6,'#ff412a');
@@ -370,6 +461,9 @@ export function renderer(canvas) {
     }
     const x = X(p.x), y = Y(p.y);
     oval(c,x,y+1,12,4,'#25342566');
+    if (r.weather==='moon' || r.zone || r.weather==='fog') {
+      glow(c,x,y-10,62+Math.sin(time*5)*4,'#ffcc6b65');
+    }
     if (p.blocks) circle(c,x,y-12,18,'#8ce2ff42','#c5f6ff');
     if (p.dash) for (let k=1;k<8;k++) oval(c,x-k*p.dx*4,y-9-k*p.dy*4,9-k,9-k,'#fffbdd69');
     const art = chars[Number(p.dy < -0.4)][p.moving ? 1+Math.floor(time*10)%2 : 0];
@@ -379,7 +473,11 @@ export function renderer(canvas) {
     if (p.dx < 0) c.scale(-1,1);
     c.drawImage(art,-12,-27-(p.moving ? Math.floor(time*10)%2 : 0));
     c.restore();
-    for (let i = 0; i < 28; i++) {
+    if (p.moving && !p.dash) for(let i=0;i<3;i++) {
+      const f=(time*2+i/3)%1;
+      box(c,x-p.dx*f*13+Math.sin(i*4)*4,y-p.dy*f*13-f*4,3-f*2,2,'#f5d299a0');
+    }
+    for (let i = 0; i < 6; i++) {
       const px = (i*147+time*5)%w, py = (i*73+Math.sin(time+i)*6+time*3)%h;
       box(c,px,py,2,1,'#fff9a57a');
     }
@@ -418,22 +516,25 @@ export function drawMap(canvas,r,route) {
   for (let i = 0; i < r.ground.length; i++) {
     const tile = r.ground[i], x = i%W, y = Math.floor(i/W);
     if (!r.seen[i]) continue;
-    const colour = tile === WOOD ? '#193b3b' : tile === RIVER ? '#317bb9' : tile === DANGER ? '#f77555' :
+    const colour = tile===BACKTRACK ? '#5eeaff' : tile===FLOOD ? '#2f88e2' : tile===SECRET ? '#adff96' : tile === WOOD ? '#193b3b' : tile === RIVER ? '#317bb9' : tile === DANGER ? '#f77555' :
       tile === GAP || tile === VINES ? '#eba544' : biomes[region(y)].colour;
     box(c,2*x,2*y,2,2,colour);
   }
   for (const s of route) box(c,s.x*2,s.y*2,2,2,'#fff5bd');
   for (const item of r.items) {
-    if (item.taken) continue;
+    if (item.taken || item.declined) continue;
     if (loot[item.kind].seal) c.drawImage(treasure(item.kind),item.x*2-7,item.y*2-7,15,15);
     else if (r.seen[index(item.x,item.y)]) {
-      const marked = r.loadout.travel === 'scope' && (loot[item.kind].effect || loot[item.kind].relic);
+      const marked = (r.loadout.travel === 'scope' && (loot[item.kind].effect || loot[item.kind].relic)) ||
+        (technique(r,'hunter') && loot[item.kind].value>=14) ||
+        (item.kind==='shrine' && (technique(r,'explorer') || r.base.has('Watchtower')));
       if (marked) {
         const colour = {fruit:'#ff779e',shrine:'#59f8ff'}[item.kind] || '#ffd554';
         circle(c,item.x*2,item.y*2,4,colour,'#122032');
       } else box(c,item.x*2,item.y*2,3,3,'#ffe16c');
     }
   }
+  if (r.levels.summit) c.drawImage(treasure('star'),summit.x*2-7,summit.y*2-7,15,15);
   c.drawImage(tent(),camp.x*2-10,camp.y*2-14,22,18);
   circle(c,r.player.x*2+1,r.player.y*2+1,5,'#ff6243','white');
 }

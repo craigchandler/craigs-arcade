@@ -234,3 +234,49 @@ dialog.workshop{width:min(500px,calc(100vw - 20px))}
   .shop-tabs i,.shop-tabs small{display:none}
   .skill{padding-block:7px}
 }
+
+/* A single tappable forecast keeps departure immediate. */
+#brief{pointer-events:auto;position:relative;isolation:isolate;overflow:hidden;width:242px;min-height:56px;text-align:left;justify-content:space-between;padding:6px 12px;border-radius:10px}
+#brief [data-art]{position:absolute;inset:0;z-index:-2}
+#brief canvas,.vista canvas{width:100%;height:100%;object-fit:cover}
+#brief:before{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#071930f5,#15213bac 51%,transparent 80%,#14253c66);z-index:-1}
+#brief small{display:block;font-size:13px;color:#ffdf86}
+.openArrow{font-size:26px}
+.vista{margin:0 -5px 12px;border:2px solid #142134;border-radius:9px;overflow:hidden}
+#boss{position:absolute;pointer-events:none;top:calc(var(--top) + 96px);left:50%;translate:-50%;padding:6px 12px;white-space:nowrap;color:#ffcf70}
+.portrait{width:64px;flex:none}
+.portrait canvas{width:100%}
+.portrait.small{width:34px;margin-right:12px}
+h3{margin:22px 0 4px;color:#ffdc8b;font-size:18px}
+.branch{margin:12px 0;padding:12px;border-radius:10px;background:#132639;border:2px solid #37536e}
+.branch.active{border-color:#7bc885}
+.branch .line{display:flex;align-items:center;gap:9px;color:var(--gold)}
+.branch .line small{color:#ffd47b}
+.branch .line button{margin-left:auto;font-size:14px}
+.branch .line button i{width:18px}
+.branch .line button:disabled{opacity:.8;background:#304760;color:#becfe3;text-shadow:none;box-shadow:none}
+.node{margin-left:13px;border-left:2px solid #396084;padding:6px 0 6px 18px;font-size:15px;color:#b4c4d4}
+.node:before{content:'';display:inline-block;width:10px;height:10px;margin:0 13px 0 -26px;background:#132639;border:2px solid #6481a2;transform:rotate(45deg)}
+.node.next{color:#ffdf96}
+.node.learned{color:#91ed9e;border-color:#91ed9e}
+.node.learned:before{background:#8ade9d}
+.node small{margin:1px 0;font-size:14px}
+.workshop h2{font-size:clamp(16px,5vw,23px)}
+@media(max-width:640px) and (orientation:portrait) {
+  #brief{width:220px;min-height:48px;font-size:14px;padding:4px 10px}
+  #boss{top:calc(var(--top) + 146px);font-size:13px}
+}
+@media(max-height:650px) and (orientation:portrait) {
+  header{top:calc(var(--top) + 116px)}
+  #title{width:215px}
+  #brief{min-height:44px;padding-block:1px}
+  #boss{top:calc(var(--top) + 135px)}
+}
+@media(max-height:540px) and (orientation:landscape) {
+  #brief{min-height:44px;width:min(212px,35vw);font-size:13px;padding-block:1px}
+  #brief small{font-size:11px}
+  #boss{top:calc(var(--top) + 48px);font-size:13px}
+}
+.pins{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
+.pins button{font-size:14px;padding:6px}
+.pins button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}

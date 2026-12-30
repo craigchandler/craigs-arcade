@@ -24,6 +24,18 @@ export const hazards = {
 };
 
 export const monsters = {
+  jackal: {name:'Trail jackal',behaviour:'pursue',sight:6.4,speed:3.1,windup:0.68,
+    reach:2.7,range:3.8,rest:1.8,double:true,colour:'#ffb87f',
+    note:'Bait its first leap, then sidestep when it turns for a second.'},
+  urchin: {name:'Bog urchin',behaviour:'guard',sight:5.4,speed:0,windup:1.1,
+    range:7.6,rays:Array.from({length:8},(_,i)=>i*Math.PI/4),rest:2.2,colour:'#ea99fe',
+    note:'Eight spines radiate outwards. Stand back to let gaps open.'},
+  gecko: {name:'Glass skink',behaviour:'lob',sight:6.5,speed:0,windup:0.92,
+    range:1.18,lead:0,duration:3,rest:1.85,scatter:true,colour:'#f59347',
+    note:'Two patches of fire block your tracks. Keep moving sideways.'},
+  shade: {name:'Bell wraith',behaviour:'pursue',sight:8,speed:3.4,windup:0.82,
+    reach:2.6,range:3.7,rest:1.45,colour:'#ffa4fa',
+    note:'Drawn to cursed relics. It follows through walls. Stun it with a dash.'},
   slime: { name: 'Gumdrop', behaviour: 'pursue', sight: 5.7, speed: 3.35, windup: 0.58,
     reach: 2.25, range: 3.4, rest: 1.1, colour: '#ff6478',
     note: 'It follows, then springs in a straight line. Sidestep the red stripe.' },
@@ -51,6 +63,15 @@ export const monsters = {
 };
 
 export const loot = {
+  gold: {name:'Sun gold',value:21,colour:'#ffca32',mineral:true},
+  light: {name:'Ghost light',value:23,colour:'#c6fff9',mineral:true},
+  bell: {name:'Hollow bell',value:49,colour:'#ffc261',relic:true,curse:true},
+  lyre: {name:'Sunken lyre',value:76,colour:'#76f7ff',relic:true,curse:true},
+  horn: {name:'Ember horn',value:105,colour:'#ff7773',relic:true,curse:true},
+  antler: {name:'Verdant antler',value:67,colour:'#baff53',relic:true,trophy:true},
+  conch: {name:'Opal conch',value:91,colour:'#87eaff',relic:true,trophy:true},
+  plume: {name:'Phoenix plume',value:128,colour:'#ff9169',relic:true,trophy:true},
+  star: {name:'North Star',value:240,colour:'#ffe0ff',relic:true,trophy:true,seconds:20},
   spark: { name: 'Trail spark', value: 1, colour: '#fff779', refresh: true },
   amber: { name: 'Amber', value: 4, colour: '#ffb327' },
   ore: { name: 'Sky ore', value: 6, colour: '#55e6ff' },

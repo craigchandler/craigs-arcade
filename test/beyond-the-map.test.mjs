@@ -61,7 +61,8 @@ test('movement is normalised, camp is safe and the return path stays on explored
   const save = profile();
   settle(r,save);
   settle(r,save);
-  assert.equal(save.bank,4);
+  assert.equal(r.weather,'moon');
+  assert.equal(save.bank,5);
   assert.equal(save.trips,1);
 });
 
@@ -93,7 +94,7 @@ test('purchases affect subsequent expeditions and failure cannot erase banked pr
   assert.equal(save.levels.blade,1);
 });
 
-test('seven distinct enemies signal attacks before damage and can be countered', () => {
+test('ordinary enemies signal attacks before damage and can be countered', () => {
   for (const kind of Object.keys(monsters)) {
     const r = fresh(42);
     // Isolate combat from the surrounding terrain and other guards.
@@ -131,7 +132,7 @@ test('waystones pause simulation and their seed-specific choice lasts a single t
 });
 
 test('fresh players can outperform upgraded players by routing and timing dashes', () => {
-  for (const seed of [3321,23]) {
+  for (const seed of [16,23,29]) {
     const skilled = expedition(seed,{},true,['leaf']);
     const direct = expedition(seed,{boots:4,flask:5,pack:2,glove:4,blade:1,rope:1},false,['leaf']);
     assert.equal(skilled.r.outcome,'home');
@@ -195,7 +196,7 @@ test('the opening offers three different threats and one changing safe waystone'
     shrines.add(exits.find(room => room.stone).id);
     r.rooms.forEach(room => { if (room.layout) shapes.add(room.layout); });
     for (const room of r.rooms.filter(v => v.seal)) {
-      const pair = r.enemies.filter(m => distance(room,m)<4);
+      const pair = [...r.enemies,...r.bosses].filter(m => distance(room,m)<4);
       assert.equal(new Set(pair.map(m => m.kind)).size,2);
     }
   }

@@ -28,19 +28,44 @@ No build or dependency installation is needed. Opening a file directly can block
 
 Open [the local prototype](http://127.0.0.1:8080/beyond-the-map/). Drag to move or use WASD or the arrow keys. Tap Dash or press Space to cross hazards or stun an enemy. The Home button estimates the walk back. Tap it or press H to follow the dots to camp. M opens the map, J opens the journal and Escape pauses play.
 
-From camp, choose **Pause → Choose a seed**. Try `42` for a waystone north of camp, `3321` for a tight first Leaf seal route or `811` for the late three-seal run used in the tests. The same seed and save reproduce the terrain, monsters and loot. After the tutorial, the four gems by camp become trail sparks that recharge a dash and sell for one coin. Leaving the page ends the current expedition.
+The illustrated panel at camp shows the forecast and the automatic contract for this seed. Tap it for the conditions, objective, reward and base buildings. Start walking to depart. Open the map to point the compass at a particular seal. After banking the Leaf seal, the map can also guide you to cursed instruments. Pause, the journal and other panels stop the clock.
 
-Start with 45 seconds and 12 pack slots. Bank a partial haul while learning the trails. Berries restore one heart and four seconds. Each seal gives eight seconds, but you have to bring it home to record it. Seeded paths, cover, fords and pairs of guards change which shortcuts are worth taking.
+Start with 45 seconds and 12 pack slots. A partial haul is worth banking. Berries restore one heart and four seconds. A seal restores eight seconds and opens blue return gates. Bring it home to record it. The four starter gems by camp become one-coin dash sparks after the first trip. Leaving the page ends the current expedition.
 
-Open **Upgrades** at camp. Boots, magnet and rucksack each have ten ranks. The canteen has twenty. Bank one seal to get past the halfway point, then a second distinct seal for the final fifth. The machete and climbing rope each unlock routes with one purchase.
+Choose **Pause → Choose a seed** at camp to repeat a route. Terrain, weather, enemies and loot use the seed. Equipment, journal progress and the first-trip tutorial can affect what you see and what contracts are available.
 
-Unlock skills through discoveries, then buy them with banked coins. Equip one each from Travel, Guard and Trade. Swap for free at camp. Bank at least four treasures in one trip to train your equipped skills. Trail sparks don’t count. Each skill reaches rank two after two qualifying trips and rank three after five. Your coins, purchases, equipped skills and journal stay in this browser. Waystone blessings last one trip.
+| Seed | Conditions | Try this |
+| --- | --- | --- |
+| 42 | Clear skies | Go north to the first waystone. |
+| 43 | Great migration | Skirt a hunting pack and raid an abandoned clearing. |
+| 44 | Gold rush | Look for sun gold and gold-crested sentries. |
+| 45 | Ghost fog | Hunt ghost lights by the waystones. |
+| 46 | Flash flood | Compare a detour with an Engineer’s bridge. |
+| 47 | Blood moon | Risk double attacks for a 25% safe-return premium. |
 
-- For a safer first seal, try Quickstep, Padded vest and Salvage crew. The vest takes three pack slots at first, then two and finally one.
-- To hunt hidden relics, try Surveyor, Mirror shield and Relic dealer. Use the map to find treasure and the rucksack to check your safe return and rescue payouts.
-- For precise dashes, try Double dash, Riposte and Bounty hunter. Perfect counters can earn shields and coins. The same enemy only pays once.
+### Choose your equipment and skills
 
-The prototype uses plain ES modules. Edit `data.mjs` for content and balance, `progress.mjs` for purchases and payouts, and `simulation.mjs` for real-time effects. Run `node --test` for regression checks. Run `node playtest/balance.mjs` to compare six-item retreats, full bags and seal hunts across 36 seeds. The scripted player knows the terrain and loot locations. It avoids hazards, dashes near enemies and detours for berries on seal hunts. The direct route walks the shortest path without dashing. Equipped skills in this comparison use their highest rank. These checks compare builds under repeatable conditions. They cannot predict human success rates or account for the value of revealing more of the map.
+Open **Upgrades** at camp. Boots, magnet and rucksack each have ten ranks. The canteen has twenty. Bank one seal to pass the halfway point and a second distinct seal for the final fifth. The machete and climbing rope unlock optional vaults.
+
+Discover and equip one skill each from Travel, Guard and Trade. Bank four treasures in a trip to train your equipped skills. Sparks don’t count. Each skill reaches rank two after two qualifying trips and rank three after five. Choose one specialisation alongside these skills. Explorer, Survivalist, Acrobat, Treasure hunter, Trapper and Engineer each have three linked techniques. Each purchase requires coins and an achievement. Swap freely at camp.
+
+Complete contracts, study creatures by stunning them on three trips and collect sets of rare artefacts to build up camp. Your equipment, skills, journal and base stay in the current browser. Waystone blessings last one trip. The game upgrades older saves under the same storage key.
+
+### Beyond Cinder Ridge
+
+Steal seals from the three guardians or stay and fight for their trophies. Dash through gold armour to break a plate. When the armour turns silver, dodge the attack first and dash back during recovery. A cursed instrument wakes a wraith that can cross walls. You may leave the instrument behind.
+
+Bank all three seals across any number of trips to open the Observatory. Defeat the Astronomer and return with the North Star to unlock four optional trials in the journal. Try seed `1928` to practise the late fights with fully upgraded gear.
+
+### Balance and regression checks
+
+The game uses local ES modules. Edit `data.mjs` and `atlas.mjs` for definitions, `world.mjs` for routes, `progress.mjs` for saves and payouts, and `simulation.mjs` and `guardians.mjs` for real-time behaviour. The rendering modules own the original pixel artwork, lighting and animation.
+
+- `node --test` checks connectivity, saves, movement, equipment gates, combat, techniques, trials and the finale.
+- `node playtest/balance.mjs` compares 15 objectives and builds over 36 seeds. The pilot knows the terrain and loot locations. It avoids hazards, dashes near enemies and takes short detours for berries on seal hunts. The direct route walks without dashing. Equipped skills in this comparison use their highest rank.
+- `node playtest/campaign.mjs` plays 48 consecutive trips from an empty save, spends earned coins and reloads progression after each trip.
+
+Scripted trials help compare balance changes. They cannot measure human enjoyment, navigation in unfamiliar terrain or touch comfort on physical devices.
 
 ## Add a game
 

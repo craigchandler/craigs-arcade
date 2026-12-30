@@ -1,8 +1,11 @@
 import { biomes, hazards, monsters, upgrades, blessings, loot } from './data.mjs';
-import { generate, W, H, camp, region, open, index, distance, randomSource, DANGER, gates, SECRET, gateHint } from './world.mjs';
+import { generate, W, H, camp, region, open, index, distance, randomSource, DANGER, gates, SECRET, BACKTRACK, FLOOD, BRIDGE, SKY_GATE, gateHint } from './world.mjs';
 
 import { startingTime, pickupReach, skill, maxHealth, trained, perk, capacity } from './progress.mjs';
 export { MAX_HP, journalKeys, profile, purchase, capacity, value, settle } from './progress.mjs';
+
+import { buildings, technique, contractFor, completeAtlas, patterns } from './atlas.mjs';
+import { updateGuardians } from './guardians.mjs';
 
 export const STEP = 1 / 60;
 
@@ -10,21 +13,42 @@ export function createRun(seed, save) {
   const levels = { ...save.levels }, loadout = { ...save.loadout };
   const supplies = startingTime(levels.flask);
   const skills = Object.fromEntries(Object.values(loadout).map(id => [id,skill(id,save.practice[id])]));
+  const base = new Set(buildings.filter(b=>b.ready(save)).map(b=>b.building));
+  const path=save.path,rank=save.branches[path] || 0;
+  levels.returnGate=path==='engineer' && rank>=2;
+  levels.summit=completeAtlas(save);
   const run = {
-    ...generate(seed,!save.trips), seed, levels, loadout, skills, fields: [], seen: new Uint8Array(W * H), shots: [], events: [],
+    base,path,rank,medals:[...save.medals],contract:contractFor(seed,save),visits:new Set(),studied:new Set(),defeated:[],
+    pressed:0,fused:0,hits:0,tags:0,berries:0,offer:null,lure:null,lureReady:0,emergency:false,lastStand:false,
+    passages:new Set(),
+    ...generate(seed,!save.trips,levels.summit), seed, levels, loadout, skills, fields: [], seen: new Uint8Array(W * H), shots: [], events: [],
     player: { ...camp, dx: 0, dy: 1, health: maxHealth({loadout}), dash: 0, cooldown: 0, immune: 0,
-      blocks: skills[loadout.guard]?.blocks || 0, charges: loadout.travel === 'reserve' ? 2 : 1, rush: 0 },
+      blocks: (skills[loadout.guard]?.blocks || 0)+Number(base.has('Totem')),
+      charges: (loadout.travel === 'reserve' ? 2 : 1)+Number(base.has('Orrery')), rush: 0 },
     tracks: new Uint8Array(W * H), cleared: new Set(), gems: new Set(), counters: 0, bounty: 0,
     traps: 0, kit: 'empty', foraged: 0, returning: false, crossed: new Set(), refunds: 0,
     supplies, start: supplies, time: 0, tangled: 0, active: false, outcome: '', zone: 0,
     bag: [], finds: [], perks: [], choice: null, lastTile: -1, hint: '', hintTime: 0,
     first: !save.trips, known: new Set(save.known), gate: '', full: false
   };
+  if (base.has('Watchtower') || technique(run,'explorer')) {
+    for (const it of run.items) {
+      if (it.kind==='shrine' && (distance(it,camp)<=17 || technique(run,'explorer'))) run.seen[index(it.x,it.y)]=1;
+    }
+  }
+  if (technique(run,'explorer')) {
+    for (const v of run.vaults) {
+      if (v.tile===SECRET || rank>=3) {
+        const dx=Math.sign(camp.x-v.x);
+        for (let k=rank>=3?0:5;k<=(rank>=3?12:5);k++) run.seen[index(v.x+dx*k,v.y)]=1;
+      }
+    }
+  }
   survey(run);
   return run;
 }
 
-export const dashLimit = r => trained(r,'reserve') ? 2 : 1;
+export const dashLimit = r => Math.max(r.player.charges,trained(r,'reserve') ? 2 : 1);
 export const cooldown = r => 2.35 * (trained(r,'reserve') ? r.skills.reserve.delay : 1) *
   (perk(r,'wind','cooldown') || 1);
 export function speed(r) {
@@ -55,10 +79,11 @@ function survey(r) {
   r.lastTile = i;
   r.returning = !!r.tracks[i] && trained(r,'retrace') && r.bag.some(id => loot[id].seal);
   r.tracks[i] = 1;
-  if (trained(r,'mapping') && r.active && r.cleared.size < r.skills.mapping.limit) {
-    const room = r.rooms.find(room => !r.cleared.has(room.id) && distance(room,camp) > 1 &&
+  if (r.active) {
+    const room = r.rooms.find(room => !r.visits.has(room.id) && distance(room,camp) > 1 &&
       Math.abs(room.x-x) < 4 && distance(room,r.player) < 3.5);
-    if (room) {
+    if (room) r.visits.add(room.id);
+    if (room && trained(r,'mapping') && r.cleared.size < r.skills.mapping.limit) {
       r.cleared.add(room.id);
       r.events.push({type:'bonus', x, y, text:'Mapped +' + r.skills.mapping.coins});
     }
@@ -73,13 +98,29 @@ function survey(r) {
     discover(r, biome.name);
   }
   r.gate = '';
-  const radius = trained(r,'scope') ? r.skills.scope.radius : Math.sqrt(43);
+  const radius = (trained(r,'scope') ? r.skills.scope.radius : Math.sqrt(43)) +
+    (technique(r,'explorer',2) ? 3 : 0) - (r.weather==='fog' ? 2 : 0);
+  if (technique(r,'explorer',3) && r.ground[i]===SECRET) {
+    const v=r.vaults.find(v=>v.tile===SECRET && distance(v,r.player)<6);
+    if (v && !r.passages.has(v)) {
+      r.passages.add(v);
+      restore(r,5);
+      tell(r,'Hidden trail · +5s');
+    }
+  }
   for (let j = Math.max(0,Math.ceil(y-radius)); j <= Math.min(H-1,y+radius); j++) {
     for (let k = Math.max(0,Math.ceil(x-radius)); k <= Math.min(W-1,x+radius); k++) {
       const d = (k - x) ** 2 + (j - y) ** 2;
       if (d > radius*radius) continue;
       const idx = index(k, j), tile = r.ground[idx];
       r.seen[idx] = 1;
+      if (tile===FLOOD && d<8 && technique(r,'engineer')) {
+        r.ground[idx]=BRIDGE;
+        r.revision=(r.revision||0)+1;
+        continue;
+      }
+      if (d<7 && (tile===FLOOD || (tile===BACKTRACK && !r.levels.returnGate) ||
+          (tile===SKY_GATE && !r.levels.summit))) r.gate=gateHint(tile);
       if (d < 7 && (tile === SECRET || (gates[tile] && !r.levels[gates[tile]]))) r.gate = gateHint(tile);
       if (tile === DANGER && d < 18 && !r.warned && !r.zone) {
         tell(r, biome.note, 5);
@@ -146,6 +187,7 @@ export function hazardAt(r, x, y) {
 function hit(r, source, damage = 1) {
   const p = r.player;
   if (p.immune > 0 || p.dash > 0) return;
+  r.hits++;
   if (p.blocks) p.blocks--;
   else if (r.kit === 'packed') {
     r.kit = 'used';
@@ -157,6 +199,12 @@ function hit(r, source, damage = 1) {
   }
   p.immune = 1.75;
   r.events.push({ type: 'hit', source });
+  if (!p.health && technique(r,'survivor',3) && !r.lastStand) {
+    r.lastStand=true;
+    p.health=1;
+    refreshDash(r);
+    tell(r,'Last stand · dash ready');
+  }
   if (!p.health) r.outcome = source;
 }
 
@@ -167,9 +215,11 @@ function transition(m, state, time) {
 
 function updateMonster(r, m) {
   const p = r.player;
-  if (Math.abs(m.x-p.x) > 13 || Math.abs(m.y-p.y) > 13 || m.state === 'trapped') return;
+  if ((!m.hunter && (Math.abs(m.x-p.x)>13 || Math.abs(m.y-p.y)>13)) || m.state==='trapped') return;
   const d = distance(m,p);
   const def = monsters[m.kind], ai = def.behaviour;
+  const target = r.lure && (!m.hunter || technique(r,'trapper',3)) && distance(m,r.lure)<def.sight ? r.lure : p;
+  const range = distance(target,m);
   if (d < 5 && !r.finds.includes(m.kind)) {
     discover(r, m.kind);
     if (def.tip && !r.known.has(m.kind)) tell(r,def.name + ' · ' + def.tip,4);
@@ -178,15 +228,21 @@ function updateMonster(r, m) {
   if (p.dash > 0 && d < 1.05 && m.state !== 'stunned') {
     let message = '';
     let reward = m.tagged ? 0 : (r.skills.bounty?.coins || 0);
+    if (!m.tagged) r.tags++;
+    r.studied.add(m.kind);
     m.tagged = true;
+    m.followUp = false;
     // A precise counter lets the player chain dashes on a crowded trail.
     if ((m.state === 'aim' && m.time <= 0.32) || m.state === 'charge') {
       refreshDash(r);
+      if (technique(r,'acrobat',3)) p.charges=Math.max(p.charges,2);
       message = 'Perfect! Dash ready';
       // Each enemy can pay out once, even if the player circles back.
       if (!m.countered) {
         m.countered = true;
         r.counters++;
+        if (m.elite) r.items.push({kind:'gold',x:m.x,y:m.y});
+        if (technique(r,'acrobat',2) && r.counters<=6) restore(r,1);
         if (trained(r,'parry') && r.counters <= r.skills.parry.uses) {
           p.blocks++;
           message = 'Perfect! +1 shield';
@@ -201,11 +257,11 @@ function updateMonster(r, m) {
       message = (message || 'Bounty') + ' +' + earned;
     }
     if (message) r.events.push({ type:'bonus', x:m.x, y:m.y, text:message });
-    if (trained(r,'snare') && r.traps < r.skills.snare.uses) {
+    if (!m.hunter && trained(r,'snare') && r.traps < r.skills.snare.uses) {
       transition(m,'trapped',0);
       r.traps++;
       tell(r,'Snare set · ' + (r.skills.snare.uses-r.traps) + ' left',2);
-    } else transition(m, 'stunned', 1.55);
+    } else transition(m, 'stunned', 1.55+(technique(r,'trapper',2)?1:0));
     r.events.push({ type: 'stun', x: m.x, y: m.y });
     if (m.state === 'trapped') return;
   }
@@ -216,28 +272,33 @@ function updateMonster(r, m) {
   }
   if (m.state === 'aim') {
     if (m.time > 0) return;
+    // Gold crests and jackals always signal the second attack again.
+    m.followUp=(m.elite || def.double) && !m.followUp;
+    const rest=m.followUp ? 0.24 : def.rest;
     if (ai === 'guard') {
-      for (const angle of [m.angle, m.angle - 0.48, m.angle + 0.48]) {
+      for (const offset of def.rays || [0,-0.48,0.48]) {
+        const angle=m.angle+offset;
         r.shots.push({ x: m.x, y: m.y, dx: Math.cos(angle), dy: Math.sin(angle), time: 1.9, kind: m.kind });
       }
-      transition(m, 'rest', def.rest);
+      transition(m, 'rest', rest);
     } else if (ai === 'lob' || ai === 'wave') {
       const wave = ai === 'wave';
       const {x,y} = wave ? m : m.target;
       r.fields.push({x,y,kind:m.kind,age:0,radius:wave ? 0 : def.range});
-      transition(m,'rest',def.rest);
+      if (def.scatter) r.fields.push({...m.second,kind:m.kind,age:0,radius:def.range});
+      transition(m,'rest',rest);
     } else if (ai === 'ambush' || ai === 'cleave') {
       const angle = Math.atan2(p.y-m.y,p.x-m.x);
       const within = !def.arc || Math.cos(angle-m.angle) >= Math.cos(def.arc);
       if (within && d < def.range && visible(r, p, m)) hit(r, m.kind);
-      transition(m, 'rest', def.rest);
+      transition(m, 'rest', rest);
       r.events.push({ type: 'snap', x: m.x, y: m.y, range: def.range, angle:m.angle, arc:def.arc });
     } else transition(m, 'charge', def.range / 9);
     return;
   }
   if (m.state === 'charge') {
     const x = m.x + Math.cos(m.angle) * 9 * STEP, y = m.y + Math.sin(m.angle) * 9 * STEP;
-    if (!clear(r, x, y, 0.22) || m.time <= 0) transition(m, 'rest', def.rest);
+    if ((!m.hunter && !clear(r, x, y, 0.22)) || m.time <= 0) transition(m,'rest',m.followUp ? 0.24 : def.rest);
     else {
       m.x = x;
       m.y = y;
@@ -246,25 +307,34 @@ function updateMonster(r, m) {
     return;
   }
   const quiet = trained(r,'cloak') && (ai === 'pursue' || ai === 'patrol');
-  const sees = d < def.sight * (quiet ? r.skills.cloak.sight : 1) && visible(r, m, p);
-  if (sees && (ai !== 'pursue' || d < def.reach)) {
-    m.angle = Math.atan2(p.y - m.y, p.x - m.x);
+  const sees = range < def.sight * (quiet ? r.skills.cloak.sight : 1) && visible(r,m,target);
+  if (sees && (ai !== 'pursue' || range < def.reach)) {
+    m.angle = Math.atan2(target.y-m.y,target.x-m.x);
     if (ai === 'lob') {
       // Commit the target on the warning frame. Never follow a dodge.
-      const lead = p.moving ? def.lead : 0;
-      m.target = { x:p.x+p.dx*lead, y:p.y+p.dy*lead };
-      if (!visible(r,p,m.target) || !clear(r,m.target.x,m.target.y,0)) m.target = { x:p.x,y:p.y };
+      const lead = p.moving && target===p ? def.lead : 0;
+      m.target = { x:target.x+p.dx*lead, y:target.y+p.dy*lead };
+      if (!visible(r,p,m.target) || !clear(r,m.target.x,m.target.y,0)) m.target = { x:target.x,y:target.y };
+      if (def.scatter) m.second={x:target.x-2*p.dx,y:target.y-2*p.dy};
     }
     transition(m, 'aim', def.windup);
     r.events.push({ type: 'warn' });
   } else if (def.speed) {
-    const target = sees && distance(m, m.home) < 7 ? p : { ...m.home };
-    if (ai === 'patrol') {
-      target[m.vertical ? 'y' : 'x'] += m.dir * 3;
-      if (distance(m, target) < 0.15) m.dir *= -1;
+    if (m.hunter) {
+      const stride=Math.min(range,def.speed*STEP);
+      if (range>0) {
+        m.x+=(target.x-m.x)*stride/range;
+        m.y+=(target.y-m.y)*stride/range;
+      }
+      return;
     }
-    if (distance(m, target) > 0.05) {
-      const angle = Math.atan2(target.y - m.y, target.x - m.x);
+    const goal = sees && ai!=='patrol' && distance(m, m.home) < 7 ? target : { ...m.home };
+    if (ai === 'patrol') {
+      goal[m.vertical ? 'y' : 'x'] += m.dir * 3;
+      if (distance(m, goal) < 0.15) m.dir *= -1;
+    }
+    if (distance(m, goal) > 0.05) {
+      const angle = Math.atan2(goal.y - m.y, goal.x - m.x);
       const {x,y} = m;
       move(r, m, Math.cos(angle) * def.speed * STEP, Math.sin(angle) * def.speed * STEP);
       if (ai === 'patrol' && x === m.x && y === m.y) m.dir *= -1;
@@ -295,16 +365,44 @@ function offers(r,item) {
   return options;
 }
 
+export function decideRelic(r,accept) {
+  const item=r.offer;
+  if (!item) return;
+  r.offer=null;
+  if (!accept) {
+    item.declined=true;
+    tell(r,'Left the relic undisturbed');
+    return;
+  }
+  item.accepted=true;
+  take(r,item);
+  if (!item.taken) {
+    item.declined=true;
+    tell(r,'Your pack holds more valuable finds');
+    return;
+  }
+  const p=r.player;
+  const shade={kind:'shade',hunter:true,x:p.x-4*p.dx,y:p.y-4*p.dy,state:'idle',angle:0,dir:1,time:0};
+  r.enemies.push(shade);
+  if (r.base.has('Beacon')) restore(r,6);
+  tell(r,'A wraith is tracking you · dash through it');
+}
+
 function take(r, item) {
   const {kind} = item, info = loot[kind];
+  if (info.curse && !item.accepted) {
+    r.offer=item;
+    return;
+  }
   if (info.effect === 'restore') {
     const full = r.player.health === maxHealth(r);
     if (full && trained(r,'kit') && r.kit === 'empty') {
       r.kit = 'packed';
       tell(r,'First aid · berry saved for the next hit');
     }
-    const health = Math.min(maxHealth(r)-r.player.health, info.health + perk(r,'orchard','health'));
-    const seconds = Math.min(r.start-r.supplies,info.seconds + (r.skills.kit?.seconds || 0) + perk(r,'orchard','seconds'));
+    const health = Math.min(maxHealth(r)-r.player.health, info.health + perk(r,'orchard','health') + Number(!r.berries && technique(r,'survivor',2)));
+    const seconds = Math.min(r.start-r.supplies,info.seconds + (!r.berries && r.base.has('Supply cart') ? 4 : 0) + (r.skills.kit?.seconds || 0) + perk(r,'orchard','seconds'));
+    r.berries++;
     r.player.health += health;
     restore(r,seconds);
     item.text = (health ? '+' + health + ' HP · ' : '') + '+' + Math.round(seconds) + 's';
@@ -313,7 +411,7 @@ function take(r, item) {
     if (options.length) r.choice = options;
     else restore(r,20);
   } else {
-    if (!info.refresh && !info.relic) {
+    if (!info.refresh && !info.relic && !info.mineral) {
       const previous = r.gems.size;
       r.gems.add(kind);
       if (trained(r,'set') && previous !== r.gems.size && r.gems.size >= 4) {
@@ -321,12 +419,22 @@ function take(r, item) {
       }
     }
     if (r.bag.length >= capacity(r)) {
-      const score = id => loot[id].seal ? Infinity : loot[id].value;
+      const score = id => loot[id].seal || loot[id].trophy ? Infinity : loot[id].value;
       const worst = r.bag.reduce((a, b) => score(a) <= score(b) ? a : b);
       if (score(worst) >= score(kind)) return;
       r.bag.splice(r.bag.indexOf(worst), 1);
     }
     r.bag.push(kind);
+    if (technique(r,'hunter',3) && !info.refresh && !info.relic && r.bag.filter(k=>k===kind).length>=3) {
+      for (let i=0;i<3;i++) r.bag.splice(r.bag.indexOf(kind),1);
+      r.fused+=3;
+      r.pressed+=info.value*3+5;
+      item.text='Gem press · +'+(info.value*3+5);
+    }
+    if (kind==='star') {
+      restore(r,info.seconds);
+      tell(r,'North Star · +20s · bring it home!',5);
+    }
     if (info.refresh) {
       refreshDash(r);
       item.text = 'Trail spark · dash ready';
@@ -343,7 +451,10 @@ function take(r, item) {
     }
     if (info.seal) {
       restore(r,info.seconds);
-      tell(r, info.name + ' · +' + info.seconds + 's · bring it home!', 5);
+      r.levels.returnGate=true;
+      r.revision=(r.revision||0)+1;
+      if (technique(r,'engineer',3)) r.player.blocks++;
+      tell(r, info.name + ' · +' + info.seconds + 's · blue gates open!', 5);
     }
   }
   if (!info.relic) discover(r, kind);
@@ -374,7 +485,7 @@ function crossPatch(r) {
 // The only simulation entry point during play. Inputs are a normalised
 // direction and a single dash press. Neither rendering nor a clock is required.
 export function step(r, input) {
-  if (r.choice || r.outcome) return;
+  if (r.choice || r.offer || r.outcome) return;
   const p = r.player, mag = Math.hypot(input.x, input.y);
   if (p.cooldown > 0) {
     p.cooldown = Math.max(0,p.cooldown-STEP);
@@ -392,6 +503,11 @@ export function step(r, input) {
   }
   if (input.dash && p.charges && !p.dash) {
     p.dash = 0.23;
+    if (technique(r,'acrobat')) p.immune=Math.max(p.immune,0.41);
+    if (technique(r,'trapper') && r.time>=r.lureReady && r.active) {
+      r.lure={x:p.x,y:p.y,until:r.time+(r.rank===3 ? 3 : 1.4)};
+      r.lureReady=r.time+10;
+    }
     p.charges--;
     if (!p.cooldown) p.cooldown = cooldown(r);
     if (trained(r,'rush')) p.rush = r.skills.rush.duration;
@@ -418,6 +534,12 @@ export function step(r, input) {
   }
   r.time += STEP;
   r.supplies -= STEP * (muddy && !trained(r,'waders') ? hazard.drain : 1);
+  if (r.lure && r.time>=r.lure.until) r.lure=null;
+  if (r.supplies<=0 && technique(r,'survivor') && !r.emergency) {
+    r.emergency=true;
+    restore(r,4);
+    tell(r,'Emergency rations · +4s');
+  }
   if (r.supplies <= 0) {
     r.outcome = 'supplies';
     return;
@@ -430,9 +552,11 @@ export function step(r, input) {
   r.tangled = hazard?.snare && !p.dash ? r.tangled + STEP : 0;
   if (hazard?.state === 'live') hit(r, biomes[r.zone].hazard, hazard.damage);
   for (const enemy of r.enemies) updateMonster(r, enemy);
+  updateGuardians(r,STEP,hit,refreshDash,tell);
   r.fields = r.fields.filter(f => {
-    const def = monsters[f.kind];
+    const def = f.attack ? patterns[f.attack] : monsters[f.kind];
     f.age += STEP;
+    if (f.age<0) return true;
     if (def.waveSpeed) {
       f.radius = f.age * def.waveSpeed;
       if (f.radius > def.range) return false;
@@ -457,10 +581,10 @@ export function step(r, input) {
   });
   if (r.outcome) return;
   for (const item of r.items) {
-    if (item.taken || Math.abs(item.x - p.x) > 3 || Math.abs(item.y - p.y) > 3) continue;
-    const reach = loot[item.kind].effect ? 0.94 :
+    if (item.taken || item.declined || Math.abs(item.x - p.x) > 3 || Math.abs(item.y - p.y) > 3) continue;
+    const reach = loot[item.kind].curse ? 0.81 : loot[item.kind].effect ? 0.94 :
       Math.max(pickupReach(r.levels.glove), p.dash ? perk(r,'vortex','reach') : 0);
     if (distance(p, item) <= reach && visible(r, p, item)) take(r, item);
-    if (r.choice) break;
+    if (r.choice || r.offer) break;
   }
 }
