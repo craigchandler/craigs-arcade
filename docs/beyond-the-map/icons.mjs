@@ -3,6 +3,14 @@ import { box, pixels } from './sprites.mjs';
 const palette = { k:'#100f24', r:'#f74344', R:'#b3253f', a:'#ff8982', w:'#fff8dc', y:'#ffde58', o:'#ff9f2d',
   b:'#9b4832', t:'#dd7939', g:'#69bd58', G:'#358471', c:'#63c9ee', C:'#3682b3', s:'#b9d2d7', d:'#5f7893', m:'#edba77' };
 const art = {
+  boots:['.kkkkkkk....','.kmmmmmk....','.kttttbk....','..kmyybk....','..kbbtbk....','..ktttbkkk..','..kmtttttmk.','..ktttttttbk','..kbbbbbbbbk','..kkkkkkkkkk'],
+  flask:['....kkkk....','....kttk....','...kssssk...','....kcck....','..kkwccckk..','.kwcccccCCk.','kwcccccCCCCk','kwccyyccCCCk','kccyyyycCCCk','.kccyycCCdk.','..kkddddkk..','....kkkk....'],
+  glove:['.kkk....kkk.','kwwwk..kwwwk','ksssk..ksssk','krrrk..krrrk','karrk..karrk','karrk..karrk','karrk..karrk','karrkkkkrrRk','.krrrrrrrRk.','..kRRRRRRk..','...kkkkkk...'],
+  blade:['..........kk','.........kwk','........kwwk','.......kwwsk','......kwwsk.','.....kwwsk..','.kk.kwwsk...','..kkwwsk....','...kykk.....','..ktkkk.....','.ktk..kk....','kyk.........'],
+  rope:['...kkkkkk...','..kyymmmyk..','.kykkkkkkmk.','kyk.yyyykok.','kmkkokkkkmk.','kokmyk.kkyk.','kmkkyykkkok.','.kykkmmmyymk','..kyyyyykkyk','...kkkkk.kyk','........kmk.','.......kyk..'],
+  shield:['.....kk.....','...kkyykk...','.kkyywwyykk.','kyyccwwCCyyk','kycccwwCCCok','kywwwyywwwok','kycccwwCCCok','.kyccwwCCok.','.kyccwwCCok.','..kycwwCok..','...kyoook...','....kkkk....'],
+  gem:['.....kk.....','....kwwk....','...kwgcck...','..kwgcccgk..','.kwgccccggk.','kwgccccggGGk','kggcggggGGGk','.kgggggGGGk.','..kgggGGGk..','...kgGGGk...','....kGGk....','.....kk.....'],
+  lock:['...kkkkkk...','..kssssssk..','.kskkkkkksk.','.ksk....ksk.','.ksk....ksk.','kkkkkkkkkkkk','kmyyyyyyyymk','kmyyykkyyymk','kmyyykkyyymk','kmoookkooook','kmoooooooomk','kkkkkkkkkkkk'],
   heart:['.kkkk..kkkk.','kaaarkkaaark','kawrarrrarrk','krrrrrrrrrrk','krrrrrrrrrRk','.krrrrrrrRk.','..krrrrrRk..','...krrrRk...','....krRk....','.....kk.....'],
   bolt:['....yyyyy','...yyyyy.','..yyyyy..','.yyyyy...','yyyyyyyyy','oooyyyyy.','...yyyy..','..yyyy...','..yyo....','.yyo.....','.yo......'],
   coin:['...oooo...','.ooyyyyoo.','.oywwyyyo.','oywyooyyyo','oywyoyyyyo','oyyyoyyyyo','oyyyooyyyo','.oyyyyyyo.','.ooyyyyoo.','...oooo...'],

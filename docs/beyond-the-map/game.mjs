@@ -1,5 +1,6 @@
-import { biomes, monsters, upgrades, loot, blessings } from './data.mjs';
-import { STEP, MAX_HP, profile, purchase, settle, step, createRun, value, capacity, choose, cooldown, speed, homeRoute, journalKeys } from './simulation.mjs';
+import { equip, requirement, maxHealth, recovery, appraisal, tradeProgress } from './progress.mjs';
+import { biomes, monsters, upgrades, training, disciplines, loot, blessings } from './data.mjs';
+import { STEP, dashLimit, profile, purchase, settle, step, createRun, value, capacity, choose, cooldown, speed, homeRoute, journalKeys } from './simulation.mjs';
 import { renderer, drawMap } from './render.mjs';
 import { decorate, logo } from './icons.mjs';
 
@@ -32,7 +33,7 @@ let run = createRun(nextSeed(),save), screen = '', result;
 let track = false, route = [], lastTile, alarm = false, fx = [], time = 0;
 let pointer = null, stickX = 0, stickY = 0, audio;
 const draw = renderer($('world'));
-$('hearts').innerHTML = icon('heart').repeat(MAX_HP);
+
 decorate();
 logo($('title'));
 const touch = () => $('game').classList.add('touch');
@@ -84,6 +85,67 @@ function fresh(seed) {
   hud();
 }
 
+let tab = 'gear';
+const tabIcons = { gear:'hammer', travel:'boots', guard:'shield', trade:'gem' };
+const itemIcons = {
+  rush:'dash', scope:'map', gaiters:'boots', retrace:'tent', waders:'flask', reserve:'bolt',
+  vest:'shield', kit:'heart', cloak:'boots', snare:'rope', deflect:'shield', parry:'blade',
+  insurance:'pack', mapping:'map', bounty:'blade', set:'gem', curator:'book', gamble:'heart'
+};
+function shop() {
+  const gear = tab === 'gear';
+  const tabs = Object.entries(disciplines).map(([id,name]) => {
+    const total = id === 'gear' ? Object.values(upgrades).reduce((sum,def) => sum+def.costs.length,0) :
+      Object.values(training).filter(def => def.slot === id).length;
+    const owned = id === 'gear' ? Object.values(save.levels).reduce((sum,n) => sum+n,0) :
+      save.owned.filter(key => training[key].slot === id).length;
+    return '<button data-tab="' + id + '" aria-pressed="' + (id === tab) + '">' + icon(tabIcons[id]) +
+      name + '<small>' + owned + '/' + total + '</small></button>';
+  }).join('');
+  const active = training[save.loadout[tab]];
+  let html = '<div class="shop-tabs" role="group" aria-label="Upgrade categories">' + tabs + '</div>';
+  html += '<div class="shop-note">' + (gear ? 'Gear stays active. Choose one skill in each of the other three tabs.' :
+    (active ? '<b>' + active.name + '</b> equipped. ' : 'One ' + disciplines[tab].toLowerCase() + ' skill at a time. ') +
+    'Purchases equip immediately. Swap for free at camp.') + '</div>';
+  for (const [id,def] of Object.entries(gear ? upgrades : training)) {
+    if (!gear && def.slot !== tab) continue;
+    const level = save.levels[id], owned = save.owned.includes(id), selected = save.loadout[tab] === id;
+    const cost = gear ? def.costs[level] : def.price;
+    const need = gear ? '' : requirement(save,id);
+    let control;
+    if (!cost) control = '<strong class="maxed">Max</strong>';
+    else if (owned) control = '<button class="' + (selected ? 'pale' : 'panel') + '" data-equip="' + id +
+      '" aria-pressed="' + selected + '" aria-label="' + (selected ? 'Unequip ' : 'Equip ') + def.name +
+      '">' + (selected ? 'Unequip' : 'Equip') + '</button>';
+    else control = '<button class="gold" data-buy="' + id + '" aria-label="Buy ' + def.name + ' for ' + cost +
+      ' coins" ' + (need || cost>save.bank ? 'disabled' : '') + '>' + money(cost) + '</button>';
+    const status = gear ? ' <b>' + level + '/' + def.costs.length + '</b>' : '';
+    html += '<div class="skill' + (selected ? ' selected' : '') + '">' +
+      '<div class="badge">' + icon(gear ? id : itemIcons[id]) + '</div><div class="details">' +
+      def.name + status + '<small>' + def.effect + '</small>' +
+      (need ? '<small class="locked">' + icon('lock') + need + '</small>' : '') + '</div>' + control + '</div>';
+  }
+  return html + button('resume','Return to camp','pale');
+}
+
+function loadoutDetails() {
+  let html = '';
+  for (const id of Object.values(run.loadout)) {
+    const def = training[id];
+    const status = {
+      kit: { empty:'Ready to store a berry', packed:'Berry packed', used:'Berry used' }[run.kit],
+      snare: (training.snare.uses - run.traps) + ' snares left',
+      parry: Math.max(0,training.parry.uses-run.counters) + ' shield rewards left'
+    };
+    const progress = def.slot === 'trade' ? tradeProgress(run) : status[id];
+    html += row(def.name, def.effect + (progress ? '<br><b>' + progress + '</b>' : ''));
+  }
+  return html;
+}
+function recoveryText() {
+  return Math.round(recovery(run)*100) + '% of the haul' + (appraisal(run).bonus ? ' before trade bonuses' : '');
+}
+
 function goal() {
   const seals = biomes.filter(b => save.known.includes(b.seal));
   const target = biomes.find(b => !save.known.includes(b.seal));
@@ -98,6 +160,9 @@ function show(name) {
     bag:'Rucksack', choice:'Choose a blessing', end:result?.safe ? 'Back at camp' : 'Rescued',
     quit:'End expedition?', seed:'Choose a seed' };
   $('heading').textContent = titles[name];
+  sheet.classList.toggle('workshop',name === 'shop');
+  $('wallet').hidden = name !== 'shop';
+  setText($('balance'),save.bank);
   $('close').hidden = ['choice','end'].includes(name);
   sheet.querySelector('footer').hidden = name === 'choice';
   let html = '';
@@ -115,25 +180,22 @@ function show(name) {
       '"><button class="gold">Load</button></div></form>' + button('random','Random world');
   }
   if (name === 'quit') {
-    html = '<p>The rescue team will recover 35% of your haul. Unbanked relics will be lost.</p>' +
+    html = '<p>The rescue team will recover ' + recoveryText() + '. Unbanked relics will be lost.</p>' +
       button('resume','Keep exploring','gold') + button('rescue','Call for rescue');
   }
-  if (name === 'shop') {
-    html = '<div class="shop-header">Bank ' + money(save.bank) + '</div>';
-    for (const [id,def] of Object.entries(upgrades)) {
-      const level = save.levels[id], cost = def.costs[level];
-      const buy = cost ? '<button class="gold" data-buy="' + id + '" ' + (cost>save.bank ? 'disabled' : '') + '>' + money(cost) + '</button>' : '<b>Max</b>';
-      html += row(def.name + ' <b>' + level + '/' + def.costs.length + '</b>',def.effect,buy);
-    }
-    html += button('resume','Return to camp','pale');
-  }
+  if (name === 'shop') html = shop();
   if (name === 'bag') {
+    const bill = appraisal(run);
     html = row('Bank', 'Permanent coins', money(save.bank)) +
-      row('Pack ' + run.bag.length + '/' + capacity(run), 'Higher value finds replace cheaper ones automatically.',money(value(run)));
+      row('Pack ' + run.bag.length + '/' + capacity(run), 'Better finds automatically replace cheaper ones.',money(bill.base));
+    if (bill.gold) html += row('Gilded touch','Waystone bonus','+' + bill.gold);
+    if (bill.bonus) html += row(training[run.loadout.trade].name,'Safe return bonus','+' + bill.bonus);
+    html += row('Safe return','Rescue would recover ' + bill.rescued + ' coins',money(bill.total));
     for (const id of new Set(run.bag)) {
       const n = run.bag.filter(k => k === id).length;
       html += row(loot[id].name + ' × ' + n,loot[id].relic ? 'Relic' : 'Resource',money(loot[id].value*n));
     }
+    html += loadoutDetails();
     for (const id of run.perks) html += row(blessings[id].name, blessings[id].effect);
     html += '<p>' + goal() + '</p>' + button('resume',run.active ? 'Keep exploring' : 'Return to camp','gold');
   }
@@ -143,7 +205,7 @@ function show(name) {
     for (const b of biomes) html += row(b.name,known.has(b.name) ? b.note : 'Unexplored · ' + loot[b.seal].name);
     for (const [id,m] of Object.entries(monsters)) html += known.has(id) ? row(m.name,m.note) : row('Unknown creature','Find it on a trail');
     for (const [id,info] of Object.entries(loot)) {
-      const note = info.effect === 'restore' ? '+1 heart and 14 seconds' : info.effect === 'blessing' ?
+      const note = info.refresh ? '1 coin and a dash charge near camp after your first trip' : info.effect === 'restore' ? '+1 heart and 14 seconds' : info.effect === 'blessing' ?
         'Grants a blessing for one expedition' : (info.relic ? 'Relic' : 'Resource') + ' · ' + info.value + ' coins';
       const clue = { crown:'Walk through sparkling leaves', moon:'Cut vines with the machete', pearl:'Cross a broken span with rope' };
       html += known.has(id) ? row(info.name,note) : row(info.relic ? 'Lost relic' : 'Unknown find',clue[id] || 'Keep exploring');
@@ -153,7 +215,8 @@ function show(name) {
     html = '<div class="chartrow"><canvas id="chart" aria-label="Explored trails, camp and seals"></canvas><div><p>' + goal() +
       '</p><p><b>North ↑</b></p>' +
       [...biomes].reverse().map(b => '<p style="color:' + b.colour + '">' + b.name + '</p>').join('') +
-      '<small>Red dot · you<br>Gold rings · seals<br>White line · way home</small></div></div>' +
+      '<small>Red dot · you<br>Gold rings · seals<br>White line · way home' +
+      (run.loadout.travel === 'scope' ? '<br>Pink · berries<br>Cyan · waystones<br>Gold · relics' : '') + '</small></div></div>' +
       (run.active ? button('track',track ? 'Hide trail home' : 'Show trail home','gold') : button('resume','Return to camp','gold')) +
       '<small>Seed ' + run.seed + (run.active ? ' · About ' + estimate() + 's to walk home' : '') + '</small>';
   }
@@ -163,9 +226,12 @@ function show(name) {
   }
   if (name === 'end') {
     const reason = { supplies:'Out of supplies', rescue:'Rescue requested', briar:'Caught in briars', vent:'Caught in an eruption' };
-    if (!result.safe) html = '<p>' + (reason[run.outcome] || 'Caught by ' + monsters[run.outcome].name) + '. You kept 35% of the haul and your notes.</p>';
+    if (!result.safe) html = '<p>' + (reason[run.outcome] || 'Caught by ' + monsters[run.outcome].name) + '. You kept ' + recoveryText() + ' and your notes.</p>';
     const relics = run.bag.filter(id => loot[id].relic).map(id => loot[id].name);
     html += row(result.safe ? 'Banked' : 'Recovered','Bank now holds ' + save.bank + ' coins',money(result.amount)) +
+      (result.bonus ? row(training[run.loadout.trade].name,'Included in the banked haul','+' + result.bonus) : '') +
+      (result.gold ? row('Gilded touch','Included in the banked haul','+' + result.gold) : '') +
+      (result.unlocked.length ? row('New camp training',result.unlocked.map(id => training[id].name).join(' · ')) : '') +
       row(result.fresh.length + ' new journal entries',result.safe && relics.length ? relics.join(', ') : 'Best safe haul · ' + save.best) +
       '<p>' + goal() + '</p><small>Seed ' + run.seed + ' · ' + clock(run.time) + ' in the field</small>' +
       button('upgrade','Upgrades · ' + save.bank + ' coins','gold') + button('random','New expedition','pale') + button('again','Replay this seed');
@@ -193,13 +259,29 @@ sheet.oncancel = e => { e.preventDefault(); dismiss(); };
 content.onclick = e => {
   const el = e.target.closest('button');
   if (!el) return;
-  if (el.dataset.buy && purchase(save,el.dataset.buy)) {
+  if (screen === 'shop' && el.dataset.tab) {
+    tab = el.dataset.tab;
+    show('shop');
+    if (!e.detail) content.querySelector('[data-tab="' + tab + '"]').focus();
+    return;
+  }
+  const {buy,equip:swap} = el.dataset;
+  if (screen === 'shop' && !run.active && (buy || swap)) {
+    const changed = buy ? purchase(save,buy) : equip(save,swap);
+    if (!changed) return;
     persist();
     sound('bank');
     const scroll = sheet.scrollTop;
-    fresh(run.seed);
+    run = createRun(run.seed,save);
+    lastTile = undefined;
+    hud();
     show('shop');
     sheet.scrollTop = scroll;
+    if (!e.detail) {
+      const id = buy || swap;
+      const target = content.querySelector('[data-equip="' + id + '"], [data-buy="' + id + '"]:enabled');
+      (target || content.querySelector('[data-tab="' + tab + '"]')).focus({preventScroll:true});
+    }
     return;
   }
   const action = el.dataset.action || '';
@@ -326,9 +408,18 @@ function hud() {
   setText($('time'),clock(Math.ceil(Math.max(0,run.supplies))));
   $('fill').style.width = 100*run.supplies/run.start + '%';
   $('supplies').classList.toggle('low',alarm);
-  Array.from($('hearts').children).forEach((el,k) => el.classList.toggle('empty',k>=p.health));
+  const hearts = $('hearts');
+  const status = maxHealth(run) + '-' + p.blocks + '-' + run.kit;
+  if (hearts.dataset.status !== status) {
+    hearts.dataset.status = status;
+    hearts.innerHTML = icon('heart').repeat(maxHealth(run)) +
+      (p.blocks ? '<span class="shieldCount">' + icon('shield') + p.blocks + '</span>' : run.kit === 'packed' ? '<b>+</b>' : '');
+    decorate(hearts);
+  }
+  Array.from(hearts.children).forEach((el,k) => el.classList.toggle('empty',k>=p.health && k<maxHealth(run)));
+  setText($('dashLabel'),dashLimit(run) > 1 ? 'Dash ' + p.charges : 'Dash');
   $('dash').style.setProperty('--ready',100*(1-p.cooldown/cooldown(run))+'%');
-  $('dash').classList.toggle('cool',p.cooldown>0);
+  $('dash').classList.toggle('cool',!p.charges);
   $('hint').hidden = !run.active || !run.gate && run.hintTime <= 0;
   setText($('hint'),run.gate || run.hint);
   $('keys').hidden = run.active;
@@ -352,11 +443,10 @@ function frame(ms) {
       sound(e.type);
       if (e.type === 'loot') {
         const info = loot[e.kind];
-        const text = info.effect === 'restore' ? '+1 HP · +14s' : info.name + (info.value ? ' +' + info.value : '');
+        const text = e.text || info.name + (info.value ? ' +' + info.value : '');
         fx.push({...e,text,born:time});
       }
-      if (e.type === 'counter') fx.push({...e,text:'Perfect! Dash ready',born:time});
-      if (e.type === 'snap') fx.push({...e,born:time});
+      if (['bonus','snap'].includes(e.type)) fx.push({...e,born:time});
     }
     run.events.length = 0;
     fx = fx.filter(f => time-f.born < (f.type === 'snap' ? 0.23 : 1.1));

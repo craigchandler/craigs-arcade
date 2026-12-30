@@ -36,11 +36,11 @@
     <button id="home" class="panel" hidden aria-pressed="false"><i data-icon="tent"></i><span>Trail home</span></button>
     <div id="keys" class="panel"><kbd>WASD</kbd> Move <kbd>Space</kbd> Dash</div>
     <div id="stick"><div id="knob"></div></div>
-    <button id="dash" aria-label="Dash" title="Dash (Space)"><span><i data-icon="dash"></i>Dash</span></button>
+    <button id="dash" aria-label="Dash" title="Dash (Space)"><span><i data-icon="dash"></i><span id="dashLabel">Dash</span></span></button>
     <noscript>Beyond the Map requires JavaScript.</noscript>
   </main>
   <dialog id="sheet" aria-labelledby="heading">
-    <div class="sheet-head"><h2 id="heading"></h2><button id="close" aria-label="Close">×</button></div>
+    <div class="sheet-head"><h2 id="heading"></h2><span id="wallet" hidden><i data-icon="coin"></i><b id="balance"></b></span><button id="close" aria-label="Close">×</button></div>
     <section id="content"></section>
     <footer><a href="../">Back to arcade</a></footer>
   </dialog>

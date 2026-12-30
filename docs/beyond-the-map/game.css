@@ -83,7 +83,7 @@ kbd+kbd{margin-left:12px}
   background:conic-gradient(#ffd461 var(--ready,100%),#27394d 0);
   box-shadow:0 4px var(--edge),0 6px #12243670;
 }
-#dash span{background:#25394f;width:100%;height:100%;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid var(--ink);text-transform:uppercase;font-size:13px;letter-spacing:.06em;gap:1px;text-shadow:0 2px var(--ink)}
+#dash>span{background:#25394f;width:100%;height:100%;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;border:3px solid var(--ink);text-transform:uppercase;font-size:13px;letter-spacing:.06em;gap:1px;text-shadow:0 2px var(--ink)}
 #dash i{width:41px}
 #dash.cool i{opacity:.5}
 #stick{display:none;width:114px;height:114px;pointer-events:none;border-radius:50%;border:3px solid #fff1c789;background:#142e4363;box-shadow:0 0 0 3px #0d263449;left:var(--left);bottom:var(--bottom);align-items:center;justify-content:center}
@@ -110,7 +110,6 @@ section button.wide{width:100%;margin:7px 0;min-height:48px}
 section input{background:#0d2031;border:2px solid #536676;border-radius:8px;min-height:44px;min-width:0;padding:6px 8px;flex:1}
 section button small{color:inherit}
 section button i{width:20px}
-section .shop-header{display:flex;align-items:center;gap:8px;position:sticky;top:58px;background:var(--panel);padding:6px 0;z-index:1}
 #chart{height:min(50dvh,430px);max-width:56%;object-fit:contain;background:#142538;border:2px solid #536779}
 .chartrow{display:flex;gap:16px;align-items:center}
 .chartrow p{font-size:14px}
@@ -179,4 +178,58 @@ footer a{padding:10px;color:#cee1e6}
 @media(max-width:520px) and (orientation:landscape){
   header{display:none}
   #hint,.touch #hint{bottom:calc(var(--bottom) + 54px);max-inline-size:calc(100% - 170px)}
+}
+/* Workshop and active training */
+#hearts .shieldCount{display:flex;align-items:center;gap:1px;color:#a5eeff;font-size:13px}
+#hearts .shieldCount canvas{width:17px}
+#hearts:has(.shieldCount){gap:4px}
+#hearts b{color:#85ef91}
+#dashLabel{white-space:nowrap}
+dialog.workshop{width:min(500px,calc(100vw - 20px))}
+.workshop .sheet-head{height:56px;z-index:2;margin:3px 3px 0}
+.workshop h2{font-size:clamp(18px,5.5vw,23px)}
+#wallet{margin-left:auto;display:flex;align-items:center;gap:5px;background:#102338;border-radius:16px;color:var(--gold);padding:5px 10px;font-size:16px}
+#wallet i{width:20px}
+.workshop section{padding-top:0;padding-bottom:0}
+.shop-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;position:sticky;top:56px;padding:10px 0 9px;z-index:1;background:var(--panel)}
+.shop-tabs button{display:flex;flex-direction:column;min-width:0;padding:6px 0;gap:2px;font-size:15px;border:2px solid #38516a;background:#15263b;color:#d9edff;border-radius:8px}
+.shop-tabs button[aria-pressed=true]{background:#42392c;color:#ffd869;border-color:#f9b444}
+.shop-tabs i{width:24px;height:24px}
+.shop-tabs small{color:#96b7d5;font-size:12px}
+.shop-tabs button[aria-pressed=true] small{color:#ffdf96}
+.shop-note{color:#c2daea;font-size:14px;padding:3px 0 10px}
+.skill{display:flex;align-items:center;gap:10px;border-top:1px solid #40566a;padding:11px 0}
+.skill .details{font-size:16px;line-height:1.25}
+.skill .details small{margin-top:3px}
+.skill .badge{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:8px;background:#112538;border:2px solid #40566a}
+.skill .badge i{width:25px;height:25px}
+.skill button,.maxed{flex:none;min-width:82px;padding-inline:6px}
+.skill button i{width:17px}
+.skill button:disabled{background:#122436;color:#bad1e1;box-shadow:inset 0 0 0 1px #587083;text-shadow:none;opacity:1;border:2px solid #112032;padding-block:9px}
+.skill .locked{display:flex;align-items:center;gap:5px;color:#ffd06c;font-size:13px}
+.locked i{width:12px}
+.maxed{text-align:center;color:#9ef3bb}
+.skill.selected .badge{border-color:#7fda9f}
+.skill.selected .details{color:#a1f3bd}
+@media(max-width:420px){
+  .workshop section{padding-inline:12px}
+  .skill{gap:8px;padding:9px 0}
+  .skill .details{font-size:15px}
+  .skill .details small,.shop-note{font-size:13px}
+  .skill .badge{width:32px;height:32px}
+  .skill .badge i{width:21px;height:21px}
+  .skill button,.maxed{font-size:14px;min-width:72px;padding-inline:4px}
+  #hearts:has(.shieldCount){gap:2px}
+  #hearts .shieldCount canvas{width:14px}
+}
+@media(max-width:360px){
+  #wallet{font-size:14px;padding:4px 6px}
+  .workshop .sheet-head{padding-inline:8px}
+  .shop-tabs button{font-size:14px}
+  .skill .badge{display:none}
+}
+@media(max-height:540px){
+  .shop-tabs{padding:4px 0}
+  .shop-tabs i,.shop-tabs small{display:none}
+  .skill{padding-block:7px}
 }

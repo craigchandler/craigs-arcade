@@ -1,8 +1,9 @@
+import { expedition, playTrip } from '../playtest/expedition.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRun, profile, purchase, step, settle, choose, homeRoute, capacity, speed,
   MAX_HP, STEP, value } from '../docs/beyond-the-map/simulation.mjs';
-import { generate, W, H, camp, index, distance, open, DANGER, SECRET, GAP, VINES } from '../docs/beyond-the-map/world.mjs';
+import { generate, W, H, camp, index, distance, open, SECRET, GAP, VINES } from '../docs/beyond-the-map/world.mjs';
 import { monsters } from '../docs/beyond-the-map/data.mjs';
 
 const at = p => index(p.x, p.y);
@@ -126,61 +127,6 @@ test('waystones pause simulation and their seed-specific choice lasts a single t
   assert.deepEqual(other.perks,[]);
 });
 
-// A scripted player knows the terrain, but only uses normal directional
-// movement and dash. The baseline walks the shortest route, even over thorns.
-function path(r,dest,careful) {
-  const start = at(r.player), end = at(dest);
-  const cost = new Float32Array(W*H).fill(Infinity), from = new Int32Array(W*H);
-  const queue = [start];
-  cost[start] = 0;
-  for (let i=0; i<queue.length; i++) {
-    const a = queue[i];
-    for (const n of neighbours(a)) {
-      if (!open(r.ground[n],r.levels)) continue;
-      const penalty = careful && r.ground[n] === DANGER ? 8 : 0;
-      if (cost[a]+1+penalty < cost[n]) {
-        cost[n] = cost[a]+1+penalty;
-        from[n] = a;
-        queue.push(n);
-      }
-    }
-  }
-  assert.ok(Number.isFinite(cost[end]));
-  const points = [];
-  for (let i=end; i!==start; i=from[i]) points.push({x:i%W,y:Math.floor(i/W)});
-  return points.reverse();
-}
-
-function follow(r,dest,careful) {
-  const route = path(r,dest,careful), p = r.player;
-  for (let i=0; i<route.length && !r.outcome;) {
-    if (r.choice) choose(r,r.choice.includes('ward') ? 'ward' : r.choice[0]);
-    const d = distance(p,route[i]);
-    if (d < 0.18) { i++; continue; }
-    const x = (route[i].x-p.x)/d, y = (route[i].y-p.y)/d;
-    const ahead = route[i+2];
-    const straight = ahead && Math.hypot(ahead.x-p.x-2.8*x,ahead.y-p.y-2.8*y)<0.55;
-    const dash = careful && straight && !p.cooldown && r.enemies.some(m => distance(m,p)<5.8);
-    step(r,{x,y,dash});
-    if (dash) {
-      walk(r,13,x,y);
-      i += 2;
-    }
-    r.events.length = 0;
-  }
-}
-
-function expedition(seed,levels,careful,goals) {
-  const save = profile({levels}), r = createRun(seed,save);
-  for (const goal of goals) {
-    if (r.outcome) break;
-    follow(r,typeof goal === 'number' ? r.rooms[goal] : r.items.find(it => it.kind === goal),careful);
-  }
-  if (!r.outcome) follow(r,camp,careful);
-  settle(r,save);
-  return { r, save };
-}
-
 test('fresh players can outperform upgraded players by routing and timing dashes', () => {
   for (const seed of [42,811]) {
     const skilled = expedition(seed,{},true,['leaf']);
@@ -196,4 +142,23 @@ test('a longer route can bring all three seals back on a fresh save', () => {
   assert.equal(r.outcome,'home');
   assert.ok(r.time >= 180 && r.time < 480);
   assert.ok(['leaf','tide','sun'].every(id => save.known.includes(id)));
+});
+
+test('a campaign funds new equipment and training from earned coins across reloads', () => {
+  let save = profile();
+  const trips = [
+    [42,['leaf'],['boots','rush']],
+    [811,['leaf'],['blade']],
+    [1928,['leaf','tide'],['boots','glove']]
+  ];
+  for (const [seed,goals,plan] of trips) {
+    const {result} = playTrip(save,seed,goals);
+    assert.ok(result.safe);
+    for (const id of plan) assert.ok(purchase(save,id));
+    save = profile(JSON.parse(JSON.stringify(save)));
+  }
+  assert.equal(save.trips,3);
+  assert.equal(save.loadout.travel,'rush');
+  assert.equal(save.levels.boots,2);
+  assert.ok(save.known.includes('tide'));
 });

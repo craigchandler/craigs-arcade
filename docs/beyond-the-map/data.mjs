@@ -36,6 +36,7 @@ export const monsters = {
 };
 
 export const loot = {
+  spark: { name: 'Trail spark', value: 1, colour: '#fff779', refresh: true },
   amber: { name: 'Amber', value: 4, colour: '#ffb327' },
   ore: { name: 'Sky ore', value: 6, colour: '#55e6ff' },
   jade: { name: 'Jade', value: 9, colour: '#66ef8c' },
@@ -52,19 +53,69 @@ export const loot = {
 };
 
 export const upgrades = {
-  boots: { name: 'Trail boots', effect: '+10% walking speed per level', costs: [30, 85], speed: 0.1 },
-  flask: { name: 'Canteen', effect: '+40 seconds of supplies per level', costs: [26, 76], seconds: 40 },
-  glove: { name: 'Magnet', effect: 'Gather from half a tile further per level', costs: [20, 60], reach: 0.5 },
-  pack: { name: 'Rucksack', effect: '+5 pack slots per level', costs: [26, 68], slots: 5 },
+  boots: { name: 'Trail boots', effect: '+10% walking speed per level', costs: [30, 125], speed: 0.1 },
+  flask: { name: 'Canteen', effect: '+40 seconds of supplies per level', costs: [26, 110], seconds: 40 },
+  glove: { name: 'Magnet', effect: 'Gather from half a tile further per level', costs: [20, 95], reach: 0.5 },
+  pack: { name: 'Rucksack', effect: '+5 pack slots per level', costs: [26, 105], slots: 5 },
   blade: { name: 'Machete', effect: 'Cut through vine gates into hidden groves', costs: [48], gate: 'vines', treasure: 'moon' },
   rope: { name: 'Climbing rope', effect: 'Cross broken spans to reach cliff vaults', costs: [92], gate: 'gap', treasure: 'pearl' }
 };
 
+// Permanent training. Only one purchase per discipline can be active.
+// Prerequisites are journal keys, so discoveries on older saves count too.
+export const disciplines = { gear: 'Gear', travel: 'Travel', guard: 'Guard', trade: 'Trade' };
+export const training = {
+  rush: { slot: 'travel', name: 'Quickstep', price: 38, boost: 0.15, duration: 1,
+    effect: 'Run 15% faster for 1s after each dash.' },
+  scope: { slot: 'travel', name: 'Surveyor', price: 45, radius: 12,
+    effect: 'Map a 12 m radius. Mark nearby berries, waystones and hidden relics.' },
+  gaiters: { slot: 'travel', name: 'Trail breaker', price: 62, requires: 'bud',
+    effect: 'Dash through briars or mud for a free recharge. Once per patch.' },
+  retrace: { slot: 'travel', name: 'Homeward bound', price: 108, requires: 'leaf', boost: 0.18,
+    effect: 'Carry a seal to run 18% faster over your own tracks.' },
+  waders: { slot: 'travel', name: 'Marsh runner', price: 115, requires: 'Mirewater', pace: 0.85,
+    effect: 'Cross mud at 85% speed without losing extra supplies.' },
+  reserve: { slot: 'travel', name: 'Double dash', price: 190, requires: 'tide', delay: 1.35,
+    effect: 'Store two dashes. Each takes 35% longer to recharge.' },
+
+  vest: { slot: 'guard', name: 'Padded vest', price: 36, blocks: 1, slots: -3,
+    effect: 'Block the first hit. The padding takes 3 pack slots.' },
+  kit: { slot: 'guard', name: 'First aid', price: 58, requires: 'fruit',
+    effect: 'Save a berry at full health to heal the next hit. Once per trip.' },
+  cloak: { slot: 'guard', name: 'Soft soles', price: 80, requires: 'boar', sight: 0.75,
+    effect: 'Pursuers and patrols must get 25% closer to spot you.' },
+  snare: { slot: 'guard', name: 'Trail snares', price: 106, requires: 'slime', uses: 3,
+    effect: 'The first 3 enemies you stun stay trapped for the trip.' },
+  deflect: { slot: 'guard', name: 'Mirror shield', price: 132, requires: 'idol', speed: 0.85, radius: 2.25,
+    effect: 'Bolts fly 15% slower. Dash to shatter nearby bolts.' },
+  parry: { slot: 'guard', name: 'Riposte', price: 170, requires: 'leaf', uses: 2,
+    effect: 'Your first 2 perfect counters each earn a shield.' },
+
+  insurance: { slot: 'trade', name: 'Salvage crew', price: 34, recovery: 0.55,
+    effect: 'Rescue keeps 55% of your haul. Relics still need a safe return.' },
+  mapping: { slot: 'trade', name: 'Trail guide', price: 54, coins: 2, limit: 18,
+    effect: 'Bank 2 extra coins per new clearing this trip, up to 36.' },
+  bounty: { slot: 'trade', name: 'Bounty hunter', price: 78, requires: 'bud', coins: 3, extra: 9, cap: 54,
+    effect: 'Bank 3 per stunned foe plus 9 for a perfect counter. Once per foe, up to 54.' },
+  set: { slot: 'trade', name: 'Gem dealer', price: 98, requires: 'jade', coins: 24,
+    effect: 'Find 4 types of gem to bank 24 extra coins. Find all 5 for 48.' },
+  curator: { slot: 'trade', name: 'Relic dealer', price: 155, requires: 'leaf', bonus: 0.3, slots: -4,
+    effect: 'Bank 30% more for relics and seals. Cases take 4 pack slots.' },
+  gamble: { slot: 'trade', name: 'High stakes', price: 210, requires: 'tide', bonus: 0.3, cap: 100, recovery: 0.15, hearts: -1,
+    effect: 'Bank 30% extra, up to 100 coins. Lose a heart and rescue keeps only 15%.' }
+};
+
 export const blessings = {
-  wind: { name: 'Tailwind', effect: 'Dash recharges twice as fast.', cooldown: 0.5 },
+  wind: { name: 'Tailwind', effect: 'Dash cooldown is 45% shorter.', cooldown: 0.55 },
   ward: { name: 'Bark armour', effect: 'Block the next two hits.', blocks: 2 },
-  honey: { name: 'Forager', effect: 'Each gem restores 3 seconds of supplies.', seconds: 3 },
-  wings: { name: 'Light feet', effect: 'Ignore mud and move 15% faster.', speed: 0.15 },
-  satchel: { name: 'Saddlebags', effect: 'Carry 8 more treasures.', slots: 8 },
-  luck: { name: 'Gilded touch', effect: 'Gems and relics sell for 50% more.', bonus: 0.5 }
+  honey: { name: 'Forager', effect: 'The next 15 gems restore 3s each.', seconds: 3, limit: 15 },
+  wings: { name: 'Light feet', effect: 'Ignore mud and move 12% faster.', speed: 0.12 },
+  satchel: { name: 'Saddlebags', effect: 'Carry 6 more treasures.', slots: 6 },
+  luck: { name: 'Gilded touch', effect: 'Earn 25% more from your haul, up to 75 coins.', bonus: 0.25, cap: 75 },
+  smoke: { advanced: true, name: 'Smoke bomb', effect: 'Hits clear nearby bolts and refresh your dash.', radius: 5 },
+  orchard: { advanced: true, name: 'Orchard', effect: 'Berries heal an extra heart and restore 10s more.', health: 1, seconds: 10 },
+  crossing: { advanced: true, name: 'Fresh air', effect: 'Restore 20s when you enter a new region.', seconds: 20 },
+  vortex: { advanced: true, name: 'Vortex', effect: 'Sweep up gems and relics within 3 tiles while dashing.', reach: 3 },
+  mend: { advanced: true, name: 'Seal keeper', effect: 'Recover a heart when you take a seal.', health: 1 },
+  focus: { advanced: true, name: 'Focus', effect: 'Perfect counters restore 8s per new enemy, up to 40s.', seconds: 8, limit: 5 }
 };

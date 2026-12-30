@@ -30,7 +30,7 @@ export function open(tile, levels) {
     tile === SECRET || !!levels[gates[tile]];
 }
 
-export function generate(seed) {
+export function generate(seed, tutorial = true) {
   const random = randomSource(seed);
   const pick = list => list[Math.floor(random() * list.length)];
   const between = (a, b) => a + Math.floor(random() * (b - a + 1));
@@ -155,10 +155,13 @@ export function generate(seed) {
   // The tent and campfire are solid decorations.
   for (let i = -3; i <= -2; i++) ground[index(x + i, y - 1)] = WOOD;
   ground[index(x + 2, y - 1)] = WOOD;
-  place('ore', x - 4.18, y + 0.24);
-  place('amber', x + 4.18, y + 0.45);
-  place('jade', x, y - 5);
-  place('amber', x + 0.4, y + 5);
+  // The four safe samples teach banking once. Repeat visits give mobility
+  // instead of making the shortest walk in the game the best income source.
+  const sample = kind => tutorial ? kind : 'spark';
+  place(sample('ore'), x - 4.18, y + 0.24);
+  place(sample('amber'), x + 4.18, y + 0.45);
+  place(sample('jade'), x, y - 5);
+  place(sample('amber'), x + 0.4, y + 5);
   return { ground, items, enemies, rooms, vaults };
 }
 

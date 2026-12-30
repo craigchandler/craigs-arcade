@@ -317,14 +317,17 @@ export function renderer(canvas) {
       if (m.state === 'aim') attack(c,m,x,y);
       const art = foes[m.kind];
       oval(c,x,y,12,4,'#182b3a77');
-      const resting = m.state === 'rest' || m.state === 'stunned';
+      const resting = ['rest','stunned','trapped'].includes(m.state);
       const size = resting ? 11 : art.height+4+Math.round(Math.sin(time*6));
       c.drawImage(art,x-13,y-size+2,26,size);
       if (m.state === 'aim') {
         box(c,x-2,y-size-13,4,8,'#ff352b');
         box(c,x-2,y-size-3,4,3,'#ff352b');
       }
-      if (resting) spark(c,x+Math.sin(time*6)*6,y-17,'#fff880');
+      if (m.state === 'trapped') {
+        box(c,x-12,y-7,24,3,'#955933');
+        box(c,x-12,y-7,24,1,'#ffdc85');
+      } else if (resting) spark(c,x+Math.sin(time*6)*6,y-17,'#fff880');
     }
     for (const shot of r.shots) {
       const x = X(shot.x), y = Y(shot.y);
@@ -388,7 +391,13 @@ export function drawMap(canvas,r,route) {
   for (const item of r.items) {
     if (item.taken) continue;
     if (loot[item.kind].seal) c.drawImage(treasure(item.kind),item.x*2-7,item.y*2-7,15,15);
-    else if (r.seen[index(item.x,item.y)]) box(c,item.x*2,item.y*2,3,3,'#ffe16c');
+    else if (r.seen[index(item.x,item.y)]) {
+      const marked = r.loadout.travel === 'scope' && (loot[item.kind].effect || loot[item.kind].relic);
+      if (marked) {
+        const colour = {fruit:'#ff779e',shrine:'#59f8ff'}[item.kind] || '#ffd554';
+        circle(c,item.x*2,item.y*2,4,colour,'#122032');
+      } else box(c,item.x*2,item.y*2,3,3,'#ffe16c');
+    }
   }
   c.drawImage(tent(),camp.x*2-10,camp.y*2-14,22,18);
   circle(c,r.player.x*2+1,r.player.y*2+1,5,'#ff6243','white');

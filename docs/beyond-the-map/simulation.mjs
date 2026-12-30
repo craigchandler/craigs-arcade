@@ -1,33 +1,20 @@
-import { biomes, hazards, monsters, upgrades, blessings, loot } from './data.mjs';
+import { biomes, hazards, monsters, upgrades, training, blessings, loot } from './data.mjs';
 import { generate, W, H, camp, region, open, index, distance, randomSource, DANGER, gates, SECRET, gateHint } from './world.mjs';
 
+import { maxHealth, trained, perk, capacity } from './progress.mjs';
+export { MAX_HP, journalKeys, profile, purchase, capacity, value, settle } from './progress.mjs';
+
 export const STEP = 1 / 60;
-export const MAX_HP = 4;
-export const journalKeys = [...biomes.map(b => b.name), ...Object.keys(monsters), ...Object.keys(loot)];
-const validInt = (n, max = 1e9) => Number.isSafeInteger(n) && n >= 0 && n <= max ? n : 0;
-
-export function profile(data) {
-  const levels = {};
-  for (const [id, item] of Object.entries(upgrades)) levels[id] = validInt(data?.levels?.[id], item.costs.length);
-  const known = journalKeys.filter(k => Array.isArray(data?.known) && data.known.includes(k));
-  return { levels, known, bank: validInt(data?.bank), trips: validInt(data?.trips),
-    best: validInt(data?.best), muted: data?.muted === true };
-}
-
-export function purchase(save, id) {
-  const price = upgrades[id]?.costs?.[save.levels[id]];
-  if (!price || price > save.bank) return false;
-  save.bank -= price;
-  save.levels[id]++;
-  return true;
-}
 
 export function createRun(seed, save) {
-  const levels = { ...save.levels };
+  const levels = { ...save.levels }, loadout = { ...save.loadout };
   const supplies = 240 + levels.flask * upgrades.flask.seconds;
   const run = {
-    ...generate(seed), seed, levels, seen: new Uint8Array(W * H), shots: [], events: [],
-    player: { ...camp, dx: 0, dy: 1, health: MAX_HP, dash: 0, cooldown: 0, immune: 0, blocks: 0 },
+    ...generate(seed,!save.trips), seed, levels, loadout, seen: new Uint8Array(W * H), shots: [], events: [],
+    player: { ...camp, dx: 0, dy: 1, health: maxHealth({loadout}), dash: 0, cooldown: 0, immune: 0,
+      blocks: training[loadout.guard]?.blocks || 0, charges: loadout.travel === 'reserve' ? 2 : 1, rush: 0 },
+    tracks: new Uint8Array(W * H), cleared: new Set(), gems: new Set(), counters: 0, bounty: 0,
+    traps: 0, kit: 'empty', foraged: 0, returning: false, crossed: new Set(),
     supplies, start: supplies, time: 0, tangled: 0, active: false, outcome: '', zone: 0,
     bag: [], finds: [], perks: [], choice: null, lastTile: -1, hint: '', hintTime: 0,
     first: !save.trips, gate: '', full: false
@@ -36,13 +23,21 @@ export function createRun(seed, save) {
   return run;
 }
 
-export const capacity = r => 12 + r.levels.pack * upgrades.pack.slots + perk(r, 'satchel', 'slots');
-export const speed = r => 3.15 * (1 + r.levels.boots * upgrades.boots.speed + perk(r, 'wings', 'speed'));
-export const value = r => Math.floor(r.bag.reduce((sum, id) => sum + loot[id].value, 0) *
-  (1 + perk(r, 'luck', 'bonus')));
-export const cooldown = r => 2.35 * (perk(r, 'wind', 'cooldown') || 1);
-function perk(r, id, field) {
-  return r.perks.includes(id) ? blessings[id][field] : 0;
+export const dashLimit = r => trained(r,'reserve') ? 2 : 1;
+export const cooldown = r => 2.35 * (trained(r,'reserve') ? training.reserve.delay : 1) *
+  (perk(r,'wind','cooldown') || 1);
+export function speed(r) {
+  const bonus = r.player.rush > 0 ? training.rush.boost : r.returning ? training.retrace.boost : 0;
+  return 3.15 * (1 + r.levels.boots * upgrades.boots.speed + perk(r,'wings','speed') + bonus);
+}
+
+function restore(r,seconds) {
+  r.supplies = Math.min(r.start,r.supplies + seconds);
+}
+function refreshDash(r) {
+  const p = r.player;
+  p.charges = Math.min(dashLimit(r),p.charges+1);
+  if (p.charges === dashLimit(r)) p.cooldown = 0;
 }
 
 function tell(r, text, seconds = 3.4) {
@@ -57,17 +52,31 @@ function survey(r) {
   const { x, y } = r.player, i = index(x, y);
   if (i === r.lastTile) return;
   r.lastTile = i;
+  r.returning = !!r.tracks[i] && trained(r,'retrace') && r.bag.some(id => loot[id].seal);
+  r.tracks[i] = 1;
+  if (trained(r,'mapping') && r.active && r.cleared.size < training.mapping.limit) {
+    const room = r.rooms.find(room => !r.cleared.has(room.id) && distance(room,camp) > 1 &&
+      Math.abs(room.x-x) < 4 && distance(room,r.player) < 3.5);
+    if (room) {
+      r.cleared.add(room.id);
+      r.events.push({type:'bonus', x, y, text:'Mapped +' + training.mapping.coins});
+    }
+  }
   r.zone = region(y);
   const biome = biomes[r.zone];
   if (!r.finds.includes(biome.name) && r.active) {
-    if (r.zone) tell(r, biome.note, 5);
+    if (r.zone) {
+      restore(r,perk(r,'crossing','seconds'));
+      tell(r, biome.note, 5);
+    }
     discover(r, biome.name);
   }
   r.gate = '';
-  for (let j = Math.round(y) - 7; j <= Math.round(y) + 7; j++) {
-    for (let k = Math.round(x) - 7; k <= Math.round(x) + 7; k++) {
+  const radius = trained(r,'scope') ? training.scope.radius : Math.sqrt(43);
+  for (let j = Math.max(0,Math.ceil(y-radius)); j <= Math.min(H-1,y+radius); j++) {
+    for (let k = Math.max(0,Math.ceil(x-radius)); k <= Math.min(W-1,x+radius); k++) {
       const d = (k - x) ** 2 + (j - y) ** 2;
-      if (d > 43) continue;
+      if (d > radius*radius) continue;
       const idx = index(k, j), tile = r.ground[idx];
       r.seen[idx] = 1;
       if (d < 7 && (tile === SECRET || (gates[tile] && !r.levels[gates[tile]]))) r.gate = gateHint(tile);
@@ -137,7 +146,14 @@ function hit(r, source, damage = 1) {
   const p = r.player;
   if (p.immune > 0 || p.dash > 0) return;
   if (p.blocks) p.blocks--;
-  else p.health = Math.max(0,p.health-damage);
+  else if (r.kit === 'packed') {
+    r.kit = 'used';
+    tell(r,'First aid · stored berry used');
+  } else p.health = Math.max(0,p.health-damage);
+  if (r.perks.includes('smoke')) {
+    refreshDash(r);
+    for (const s of r.shots) if (distance(s,p) <= blessings.smoke.radius) s.cleared = true;
+  }
   p.immune = 1.75;
   r.events.push({ type: 'hit', source });
   if (!p.health) r.outcome = source;
@@ -150,20 +166,45 @@ function transition(m, state, time) {
 
 function updateMonster(r, m) {
   const p = r.player, d = distance(m, p);
-  if (d > 13) return;
+  if (d > 13 || m.state === 'trapped') return;
   const def = monsters[m.kind], ai = def.behaviour;
   if (d < 5 && !r.finds.includes(m.kind)) {
     discover(r, m.kind);
     if (r.first) tell(r, 'Dodge red attacks · dash through to stun', 4);
   }
   if (p.dash > 0 && d < 1.05 && m.state !== 'stunned') {
+    let message = '';
+    let reward = m.tagged ? 0 : training.bounty.coins;
+    m.tagged = true;
     // A precise counter lets the player chain dashes on a crowded trail.
     if ((m.state === 'aim' && m.time <= 0.45) || m.state === 'charge') {
-      p.cooldown = 0;
-      r.events.push({ type: 'counter', x: m.x, y: m.y });
+      refreshDash(r);
+      message = 'Perfect! Dash ready';
+      // Each enemy can pay out once, even if the player circles back.
+      if (!m.countered) {
+        m.countered = true;
+        r.counters++;
+        if (trained(r,'parry') && r.counters <= training.parry.uses) {
+          p.blocks++;
+          message = 'Perfect! +1 shield';
+        }
+        reward += training.bounty.extra;
+        if (r.counters <= blessings.focus.limit) restore(r,perk(r,'focus','seconds'));
+      }
     }
-    transition(m, 'stunned', 2.65);
+    if (trained(r,'bounty') && reward && r.bounty < training.bounty.cap) {
+      const earned = Math.min(reward,training.bounty.cap-r.bounty);
+      r.bounty += earned;
+      message = (message || 'Bounty') + ' +' + earned;
+    }
+    if (message) r.events.push({ type:'bonus', x:m.x, y:m.y, text:message });
+    if (trained(r,'snare') && r.traps < training.snare.uses) {
+      transition(m,'trapped',0);
+      r.traps++;
+      tell(r,'Snare set · ' + (training.snare.uses-r.traps) + ' left',2);
+    } else transition(m, 'stunned', 2.65);
     r.events.push({ type: 'stun', x: m.x, y: m.y });
+    if (m.state === 'trapped') return;
   }
   m.time -= STEP;
   if (m.state === 'stunned' || m.state === 'rest') {
@@ -194,7 +235,8 @@ function updateMonster(r, m) {
     }
     return;
   }
-  const sees = d < def.sight && visible(r, m, p);
+  const quiet = trained(r,'cloak') && (ai === 'pursue' || ai === 'patrol');
+  const sees = d < def.sight * (quiet ? training.cloak.sight : 1) && visible(r, m, p);
   if (sees && (ai !== 'pursue' || d < def.reach)) {
     m.angle = Math.atan2(p.y - m.y, p.x - m.x);
     transition(m, 'aim', def.windup);
@@ -220,19 +262,46 @@ export function choose(r, id) {
   tell(r, blessings[id].name + ' · ' + blessings[id].effect);
 }
 
+// The first stone teaches core blessings. Later stones mix the two pools.
+function offers(r,item) {
+  const rand = randomSource(r.seed + index(item.x,item.y));
+  const all = Object.keys(blessings).filter(id => !r.perks.includes(id));
+  const core = all.filter(id => !blessings[id].advanced);
+  const extra = all.filter(id => blessings[id].advanced && (id !== 'crossing' ||
+    biomes.some(b => !r.finds.includes(b.name))));
+  const draw = list => list.splice(Math.floor(rand()*list.length),1)[0];
+  const options = [];
+  if (core.length) options.push(draw(core));
+  if (r.perks.length && extra.length) options.push(draw(extra));
+  while (options.length < 2 && (core.length || extra.length)) options.push(draw(core.length ? core : extra));
+  return options;
+}
+
 function take(r, item) {
   const {kind} = item, info = loot[kind];
   if (info.effect === 'restore') {
-    r.supplies = Math.min(r.start, r.supplies + info.seconds);
-    r.player.health = Math.min(MAX_HP, r.player.health + info.health);
+    const full = r.player.health === maxHealth(r);
+    if (full && trained(r,'kit') && r.kit === 'empty') {
+      r.kit = 'packed';
+      tell(r,'First aid · berry saved for the next hit');
+    }
+    const health = Math.min(maxHealth(r)-r.player.health, info.health + perk(r,'orchard','health'));
+    const seconds = Math.min(r.start-r.supplies,info.seconds + perk(r,'orchard','seconds'));
+    r.player.health += health;
+    restore(r,seconds);
+    item.text = (health ? '+' + health + ' HP · ' : '') + '+' + Math.round(seconds) + 's';
   } else if (info.effect === 'blessing') {
-    const candidates = Object.keys(blessings).filter(k => !r.perks.includes(k));
-    if (candidates.length) {
-      const rand = randomSource(r.seed + index(item.x, item.y));
-      const remove = () => candidates.splice(Math.floor(rand() * candidates.length), 1)[0];
-      r.choice = candidates.length === 1 ? [remove()] : [remove(), remove()];
-    } else r.supplies = Math.min(r.start, r.supplies + 20);
+    const options = offers(r,item);
+    if (options.length) r.choice = options;
+    else restore(r,20);
   } else {
+    if (!info.refresh && !info.relic) {
+      const previous = r.gems.size;
+      r.gems.add(kind);
+      if (trained(r,'set') && previous !== r.gems.size && r.gems.size >= 4) {
+        tell(r,'Gem dealer · ' + r.gems.size + ' types found');
+      }
+    }
     if (r.bag.length >= capacity(r)) {
       const score = id => loot[id].seal ? Infinity : loot[id].value;
       const worst = r.bag.reduce((a, b) => score(a) <= score(b) ? a : b);
@@ -240,7 +309,15 @@ function take(r, item) {
       r.bag.splice(r.bag.indexOf(worst), 1);
     }
     r.bag.push(kind);
-    r.supplies = Math.min(r.start, r.supplies + perk(r, 'honey', 'seconds'));
+    if (info.refresh) {
+      refreshDash(r);
+      item.text = 'Trail spark · dash ready';
+    }
+    if (info.seal) r.player.health = Math.min(maxHealth(r),r.player.health+perk(r,'mend','health'));
+    if (!info.refresh && !info.relic && r.perks.includes('honey') && r.foraged < blessings.honey.limit) {
+      r.foraged++;
+      restore(r,blessings.honey.seconds);
+    }
     if (r.first && r.bag.length === 1) tell(r, 'Return to the tent to bank loot, or push on', 5);
     if (r.bag.length === capacity(r) && !r.full) {
       tell(r, 'Pack full · better finds replace cheaper gems', 5);
@@ -253,25 +330,54 @@ function take(r, item) {
   r.events.push({ type: 'loot', ...item });
 }
 
+function crossPatch(r) {
+  const {x,y} = r.player, tile = index(x,y);
+  if (r.ground[tile] !== DANGER || r.crossed.has(tile)) return;
+  const def = hazards[biomes[region(Math.round(y))].hazard];
+  if (!def.snare && !def.slow) return;
+  // Flood the entire connected patch to prevent repeated dash refunds.
+  const queue = [tile];
+  r.crossed.add(tile);
+  for (const pos of queue) {
+    for (const n of [pos-1,pos+1,pos-W,pos+W]) {
+      if (r.ground[n] !== DANGER || r.crossed.has(n)) continue;
+      r.crossed.add(n);
+      queue.push(n);
+    }
+  }
+  refreshDash(r);
+  tell(r,'Trail breaker · dash ready',1.5);
+}
+
 // The only simulation entry point during play. Inputs are a normalised
 // direction and a single dash press. Neither rendering nor a clock is required.
 export function step(r, input) {
   if (r.choice || r.outcome) return;
   const p = r.player, mag = Math.hypot(input.x, input.y);
-  p.cooldown = Math.max(0, p.cooldown - STEP);
+  if (p.cooldown > 0) {
+    p.cooldown = Math.max(0,p.cooldown-STEP);
+    if (!p.cooldown) {
+      refreshDash(r);
+      if (p.charges < dashLimit(r)) p.cooldown = cooldown(r);
+    }
+  }
+  if (!p.dash) p.rush = Math.max(0,p.rush-STEP);
   p.immune = Math.max(0, p.immune - STEP);
   r.hintTime -= STEP;
   if (!p.dash && mag) {
     p.dx = input.x / mag;
     p.dy = input.y / mag;
   }
-  if (input.dash && !p.cooldown && !p.dash) {
+  if (input.dash && p.charges && !p.dash) {
     p.dash = 0.23;
-    p.cooldown = cooldown(r);
+    p.charges--;
+    if (!p.cooldown) p.cooldown = cooldown(r);
+    if (trained(r,'rush')) p.rush = training.rush.duration;
     r.events.push({ type: 'dash' });
   }
   const hazard = r.ground[index(p.x, p.y)] === DANGER && hazardAt(r, p.x, p.y);
-  const slow = !r.perks.includes('wings') && hazard?.slow && !p.dash;
+  const muddy = !r.perks.includes('wings') && hazard?.slow && !p.dash;
+  const slow = muddy && (trained(r,'waders') ? training.waders.pace : hazard.slow);
   const amount = STEP * (p.dash ? 11.7 : Math.min(1, mag) * speed(r) * (slow || 1));
   if (amount) move(r, p, p.dx * amount, p.dy * amount);
   p.moving = amount > 0;
@@ -289,7 +395,7 @@ export function step(r, input) {
     return;
   }
   r.time += STEP;
-  r.supplies -= STEP * (slow ? hazard.drain : 1);
+  r.supplies -= STEP * (muddy && !trained(r,'waders') ? hazard.drain : 1);
   if (r.supplies <= 0) {
     r.outcome = 'supplies';
     return;
@@ -298,13 +404,17 @@ export function step(r, input) {
     tell(r, 'Open the map to find seals and a trail home', 5);
     r.guided = true;
   }
+  if (p.dash && trained(r,'gaiters')) crossPatch(r);
   r.tangled = hazard?.snare && !p.dash ? r.tangled + STEP : 0;
   if (hazard?.state === 'live') hit(r, biomes[r.zone].hazard, hazard.damage);
   for (const enemy of r.enemies) updateMonster(r, enemy);
+  const mirror = trained(r,'deflect');
+  const boltStep = 4 * STEP * (mirror ? training.deflect.speed : 1);
   r.shots = r.shots.filter(s => {
-    s.x += s.dx * 4 * STEP;
-    s.y += s.dy * 4 * STEP;
-    s.time -= STEP;
+    if (s.cleared || (mirror && p.dash && distance(s,p) <= training.deflect.radius)) return false;
+    s.x += s.dx * boltStep;
+    s.y += s.dy * boltStep;
+    s.time -= boltStep / 4;
     if (!clear(r, s.x, s.y, 0.1) || s.time < 0) return false;
     if (distance(s, p) > 0.47) return true;
     hit(r, s.kind);
@@ -313,23 +423,9 @@ export function step(r, input) {
   if (r.outcome) return;
   for (const item of r.items) {
     if (item.taken || Math.abs(item.x - p.x) > 3 || Math.abs(item.y - p.y) > 3) continue;
-    const reach = loot[item.kind].effect ? 0.94 : 1.04 + r.levels.glove * upgrades.glove.reach;
+    const reach = loot[item.kind].effect ? 0.94 :
+      Math.max(1.04 + r.levels.glove * upgrades.glove.reach, p.dash ? perk(r,'vortex','reach') : 0);
     if (distance(p, item) <= reach && visible(r, p, item)) take(r, item);
     if (r.choice) break;
   }
-}
-
-export function settle(r, save) {
-  if (!r.outcome || r.settled) return;
-  r.settled = true;
-  const safe = r.outcome === 'home';
-  const amount = safe ? value(r) : Math.floor(value(r) * 0.35);
-  const entries = new Set(r.finds);
-  if (safe) for (const id of r.bag) if (loot[id].relic) entries.add(id);
-  const fresh = [...entries].filter(k => !save.known.includes(k));
-  save.known.push(...fresh);
-  save.bank += amount;
-  if (safe) save.best = Math.max(save.best, amount);
-  save.trips++;
-  return { safe, amount, fresh };
 }
