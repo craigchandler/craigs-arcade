@@ -10,8 +10,9 @@ A little collection of mobile browser games I made for my kids and me. AI genera
 | [Railshift](https://play.craigchandler.xyz/railshift/) | 1 | Clear the red engine’s path through 40 South Australian rail yards. |
 | [Southbound](https://play.craigchandler.xyz/southbound/) | 1 | Dispatch trucks, balance cash and deliver orders across 20 freight jobs. |
 | [Turbo Tide](https://play.craigchandler.xyz/turbo-tide/) | 1 | Steer a jet ski past rocks, jump ramps and collect six bolts for a turbo boost. |
+| [Pocket Golf](https://play.craigchandler.xyz/pocket-golf/) | 1–4 | Drag back and release to putt through 18 island holes. Play solo or pass the device after each shot. |
 
-Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans and Turbo Tide high scores stay in the current browser. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
+Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and Pocket Golf rounds and records stay in the current browser. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
 
 ## Run locally
 
@@ -33,7 +34,7 @@ node add-game.mjs --check
 node --test
 ```
 
-The importer copies the supplied files to `docs/orbit/` and adds an entry to [games.json](docs/games.json). It preserves the HTML. Add a **Back to arcade** link in the game menu. For a game with separate assets, see the manual steps in the agent guide.
+The importer copies the supplied files to `docs/orbit/` and adds an entry to [games.json](docs/games.json). It preserves the HTML. Add a **Back to arcade** link in the game menu. For a game with separate assets, see the manual steps in the agent guide. To display a player range, use the maximum for `players` and add `minPlayers` to the catalogue entry.
 
 ## GitHub Pages
 

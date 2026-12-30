@@ -27,5 +27,14 @@
     "category": "Arcade",
     "players": 1,
     "cover": "cover.webp"
+  },
+  {
+    "id": "pocket-golf",
+    "title": "Pocket Golf",
+    "category": "Sports",
+    "minPlayers": 1,
+    "players": 4,
+    "cover": "cover.webp",
+    "assets": ["golf.css", "game.mjs", "course.mjs", "round.mjs", "draw.mjs", "scenery.mjs", "island.webp", "jersey.woff2"]
   }
 ]
