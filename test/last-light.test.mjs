@@ -67,9 +67,9 @@ test('Last Light protects the budget and restores the pre-wave formation', () =>
   });
 });
 
-test('Last Light allows a mixed defence to clear all eight maps in 5–10 minutes each', () => {
+test('Last Light allows a mixed defence to clear all twelve maps in 5–10 minutes each', () => {
   simulate(() => {
-    assert.equal(maps.length, 8);
+    assert.equal(maps.length, 12);
     for (let n = 0; n < maps.length; n++) {
       setup(n);
       // Prioritise sites covering the longest stretch of road.
@@ -88,7 +88,8 @@ test('Last Light allows a mixed defence to clear all eight maps in 5–10 minute
       for (let w = 1; w <= 12; w++) {
         sites.forEach(({ index }, i) => {
           selected = index;
-          buy([0, 1, 2, 0][i % 4]);
+          const plan = [8, 11].includes(n) ? [1, 0, 3, 2] : [0, 3, 1, 2];
+          buy(plan[i % 4]);
         });
         launch();
         assert.equal(queue.includes(3), w % 4 === 0);
@@ -98,5 +99,36 @@ test('Last Light allows a mixed defence to clear all eight maps in 5–10 minute
       assert.ok(finished && best(n) > 0);
       assert.ok(elapsed >= 300 && elapsed <= 600, maps[n][0] + ' took ' + elapsed);
     }
+  });
+});
+
+test('Railguns prioritise the strongest target and pierce Aegis shields', () => {
+  simulate(() => {
+    const tower = { x: 0, y: 0, rank: 1, type: 3 };
+    enemies = [
+      { x: 60, y: 0, d: 200, kind: 0, life: 80 },
+      { x: 40, y: 0, d: 120, kind: 6, life: 220 },
+    ];
+    fire(tower);
+    assert.equal(enemies[0].life, 80);
+    assert.equal(enemies[1].life, 85);
+    selected = 0;
+    buy(3);
+    checkpoint();
+    setup(0, true);
+    assert.equal(pads[0].type, 3);
+  });
+});
+
+test('Frost suppresses Blink acceleration and Mender repairs', () => {
+  simulate(() => {
+    active = true;
+    enemies = [4, 4, 5, 5].map((kind, i) => ({
+      kind, d: 110, life: 50, max: 100, slow: i % 2,
+    }));
+    tick(step);
+    assert.ok(enemies[0].d > enemies[1].d + 2 * step * foes[4][2]);
+    assert.ok(enemies[2].life > 50);
+    assert.equal(enemies[3].life, 50);
   });
 });
