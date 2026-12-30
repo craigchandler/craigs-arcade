@@ -12,7 +12,7 @@ const degrees = Math.PI/180;
 // optional waits in seconds. Clock starts at zero, as on a new tee.
 const routes = [
   [[-19,70]],
-  [[16,88]],
+  [[3,48],[28,56]],
   [[-85,38],[0,68]],
   [[-23,50],[21,54]],
   [[-40,52],[36,54]],
@@ -23,12 +23,12 @@ const routes = [
   [[-47,44],[42,50],[-41,54]],
   [[15,48],[-79,36],[16,54]],
   [[-63,88],[10,54]],
-  [[-76,56],[-1,60,3],[68,54]],
+  [[-76,74],[-1,60,3],[67,54]],
   [[77,34],[0,54]],
   [[28,44],[-63,44],[21,54]],
   [[-6,34],[-91,40],[176,30],[65,54]],
   [[47,42],[-41,44,2.5],[0,34],[53,42]],
-  [[-80,38],[1,40],[86,42],[2,40,1],[-88,54]]
+  [[-80,38],[1,40],[86,34],[0,38,2],[-92,45]]
 ];
 
 function onGreen(h,p) {
@@ -135,6 +135,18 @@ test('waiting for a gap in the moving barrier changes both guide and shot',()=>{
   assert.equal(closed.ball.result,'rest');
   assert.ok(closed.ball.x<h.gates[0].x);
   assert.equal(tee.x,h.tee[0]);
+});
+
+test('the large bunker on Sandy Toes stops a hard drive but allows a recovery putt',()=>{
+  const h=holes[1], tee=point(h.tee);
+  const towardsCup=p=>Math.atan2(h.cup[1]-p.y,h.cup[0]-p.x);
+  for (const [power,recoveryPower] of [[.88,.8],[1,.64]]) {
+    const drive=predict(h,tee,towardsCup(tee),power,0).ball;
+    assert.equal(drive.result,'rest');
+    assert.ok(inside(drive,h.sand[0]));
+    const recovery=predict(h,drive,towardsCup(drive),recoveryPower,0).ball;
+    assert.equal(recovery.result,'cup');
+  }
 });
 
 for (const count of [2,3,4]) {

@@ -174,7 +174,9 @@ export function tick(h,b,time) {
   if (b.flight > 0) {
     b.flight = Math.max(0,b.flight-speed*step);
   } else {
-    const drag = h.sand.some(s=>inside(b,s)) ? grass*3.6 : grass;
+    // Sand resists fast drives more strongly. A firm recovery putt can
+    // still escape from the middle of even the widest bunker.
+    const drag = h.sand.some(s=>inside(b,s)) ? grass*5 + speed*2 : grass;
     const scale = speed ? Math.max(0,1-drag*step/speed) : 0;
     b.vx *= scale;
     b.vy *= scale;

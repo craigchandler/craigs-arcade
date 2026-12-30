@@ -316,6 +316,7 @@ export function draw(h,r,time,shot,aim,burst) {
   }
   if (!p.scores[r.index] && !shot?.result) ball(c,shot||p,r.turn,!shot,t);
   if (burst && motion) {
+    c.save();
     const f=burst.age;
     c.globalAlpha=Math.max(0,1-f*1.6);
     c.translate(burst.x,burst.y);
@@ -325,5 +326,6 @@ export function draw(h,r,time,shot,aim,burst) {
       c.fillStyle=burst.wet?(j%2?'#ffffff':'#8effff'):['#ff3957','#fff399','#ffbb10','#ffffff'][j%4];
       c.fillRect(Math.cos(a)*d,Math.sin(a)*d-125*f+190*f*f,5,7);
     }
+    c.restore();
   }
 }
