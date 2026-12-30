@@ -51,6 +51,14 @@ test('importer copies a game and cover, rejects duplicates and detects missing a
   assert.deepEqual(readFileSync(join(docs, 'orbit-run', 'cover.png')), read('assets/icon-192.png'));
   assert.notEqual(run(dir, ...args).status, 0);
   assert.equal(readFileSync(list, 'utf8'), snapshot);
+  data[1].players = 4;
+  data[1].minPlayers = 1;
+  writeFileSync(list, JSON.stringify(data));
+  assert.equal(run(dir, '--check').status, 0);
+  data[1].minPlayers = 5;
+  writeFileSync(list, JSON.stringify(data));
+  assert.notEqual(run(dir, '--check').status, 0);
+  delete data[1].minPlayers;
   for (const asset of ['missing.wav', '../demo/index.html']) {
     data[1].assets = [asset];
     writeFileSync(list, JSON.stringify(data));

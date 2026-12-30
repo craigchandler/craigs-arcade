@@ -23,6 +23,10 @@ function validate() {
     check(typeof game.title === 'string' && game.title.trim(), 'Missing title for ' + game.id);
     check(typeof game.category === 'string' && game.category.trim(), 'Missing category for ' + game.id);
     check(Number.isInteger(game.players) && game.players > 0, 'Bad player count for ' + game.id);
+    if (game.minPlayers !== undefined) {
+      check(Number.isInteger(game.minPlayers) && game.minPlayers > 0 && game.minPlayers < game.players,
+        'Bad player range for ' + game.id);
+    }
     check(game.assets === undefined || Array.isArray(game.assets), 'Invalid asset list for ' + game.id);
     const files = ['index.html', ...(game.assets || [])];
     if (game.cover !== undefined) files.push(game.cover);
