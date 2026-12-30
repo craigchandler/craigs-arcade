@@ -21,7 +21,7 @@ export function teeOff(round, index) {
 }
 
 export function fresh() {
-  return {round:start(1), practice:null, best:holes.map(()=>null), course:null, mute:false};
+  return {layout:2, round:start(1), practice:null, best:holes.map(()=>null), course:null, mute:false};
 }
 
 // A stroke is committed as one transaction after the animation. If the tab
@@ -53,7 +53,21 @@ function validLie(p,h) {
     if ((w.y>p.y)!==(w.v>p.y) && p.x < w.x+(p.y-w.y)*(w.u-w.x)/(w.v-w.y)) insideFence = !insideFence;
     if (Math.hypot(...nearest(p,w)) < radius-0.1) return false;
   }
-  return insideFence && h.walls.every(w=>Math.hypot(...nearest(p,w))>=radius+8.9);
+  return insideFence && h.walls.every(w=>Math.hypot(...nearest(p,w))>=radius+8.9) &&
+    h.bumpers.every(o=>Math.hypot(p.x-o.x,p.y-o.y)>=o.r+radius-.1);
+}
+
+// Saves from the first preview used different greens. Keep legal lies,
+// scores and turn order. Give a fresh tee shot if the old lie is now blocked.
+function updateLayout(r) {
+  if (!Number.isInteger(r?.index) || !holes[r.index] || !Array.isArray(r.players)) return r;
+  const h=holes[r.index];
+  return {...r,players:r.players.map(p=>{
+    if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return p;
+    if (p.scores?.[r.index]) return {...p,x:h.cup[0],y:h.cup[1]};
+    if (p.strokes && validLie(p,h) && !h.tunnels.some(t=>Math.hypot(p.x-t.x,p.y-t.y)<30)) return p;
+    return {...p,x:h.tee[0],y:h.tee[1],strokes:0};
+  })};
 }
 
 const score = n => Number.isSafeInteger(n) && n>0;
@@ -71,8 +85,10 @@ function validRound(r, practice) {
 export function restore(data) {
   const save = fresh();
   if (!data) return save;
-  if (validRound(data.round,false)) save.round = data.round;
-  if (validRound(data.practice,true)) save.practice = data.practice;
+  const round=data.layout ? data.round : updateLayout(data.round);
+  const practice=data.layout ? data.practice : updateLayout(data.practice);
+  if (validRound(round,false)) save.round = round;
+  if (validRound(practice,true)) save.practice = practice;
   save.best = save.best.map((_,i)=>score(data.best?.[i]) ? data.best[i] : null);
   if (score(data.course) && data.course>=holes.length) save.course = data.course;
   save.mute = data.mute===true;

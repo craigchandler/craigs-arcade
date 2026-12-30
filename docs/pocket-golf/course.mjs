@@ -1,12 +1,12 @@
-// The course is always 800 × 440, with the tee towards the left. Only the
-// camera turns for portrait play. All distances, including drag predictions,
-// are simulated in these units and seconds.
+// The course is always 800 × 440. Only the camera turns in portrait.
+// The guide and the live shot use the same distances and fixed time step.
 export const radius = 10, step = 1 / 180, maxSpeed = 780;
 const grass = 255;
 const oval = (x, y, rx, ry) => ({x, y, rx, ry});
 const wall = (x, y, u, v) => ({x, y, u, v});
 const gate = (x, y, travel, length, phase = 0) => ({x, y, travel, length, phase});
-const lane = [32,110, 92,50, 708,50, 768,110, 768,330, 708,390, 92,390, 32,330];
+const sail = (x,y,phase) => ({x,y,phase,length:186,spin:.92});
+const buoy = (x,y,r) => ({x,y,r});
 const links = [
   {
     name:'Palm Cove', par:2, tee:[155,303], cup:[639,135],
@@ -16,117 +16,142 @@ const links = [
   },
   {
     name:'Sandy Toes', par:2, tee:[137,145], cup:[665,294],
-    edge:[32,108, 106,34, 301,34, 401,134, 691,134, 768,211, 768,341, 701,408,
-      474,408, 378,312, 96,312, 32,248],
+    edge:[35,106, 118,34, 232,34, 560,117, 765,228, 765,334,
+      705,397, 486,397, 106,257, 35,186],
     sand:[oval(292,233,92,62), oval(557,187,72,30)]
   },
   {
-    name:'The Bend', par:3, tee:[138,308], cup:[675,134],
-    edge:[42,136, 141,37, 705,37, 766,98, 766,172, 697,241, 292,241, 292,356,
-      241,407, 96,407, 42,353],
-    sand:[oval(369,86,85,30)]
+    name:'Bank Bend', par:3, tee:[664,312], cup:[146,136],
+    edge:[35,109, 106,38, 556,38, 763,245, 763,344, 704,403, 594,403,
+      538,347, 538,245, 106,245, 35,174],
+    sand:[oval(326,195,81,28)]
   },
   {
-    name:'Driftwood', par:3, tee:[116,220], cup:[686,220], edge:lane,
-    walls:[wall(400,145,400,295)], sand:[oval(266,333,61,31),oval(537,112,56,34)]
+    name:'Pinball Pier', par:3, tee:[125,220], cup:[675,220],
+    edge:[36,160, 149,160, 271,38, 529,38, 651,160, 764,160,
+      764,280, 651,280, 529,402, 271,402, 149,280, 36,280],
+    bumpers:[buoy(287,220,38),buoy(400,126,29),buoy(400,314,29),buoy(513,220,38)]
   },
   {
     name:'Rock Pool', par:3, tee:[142,310], cup:[659,302],
-    edge:[36,123, 126,33, 674,33, 764,123, 764,350, 706,408, 530,408, 464,342,
-      333,342, 267,408, 94,408, 36,350],
+    edge:[36,221, 128,108, 294,37, 506,37, 672,108, 764,221, 764,343, 706,401,
+      536,401, 477,342, 323,342, 264,401, 94,401, 36,343],
     water:[oval(400,255,144,78)]
   },
   {
-    name:'Trade Winds', par:3, tee:[131,154], cup:[666,146],
-    edge:[35,106, 106,35, 268,35, 330,97, 470,97, 532,35, 693,35, 764,106,
-      764,250, 629,385, 169,385, 35,251],
-    slopes:[{x:310,y:102,w:180,h:278,ay:310}], sand:[oval(580,313,82,44)]
+    name:'Riptide Return', par:3, tee:[657,112], cup:[637,325],
+    edge:[38,154, 154,38, 710,38, 762,90, 762,134, 710,186, 302,186, 268,220,
+      302,254, 710,254, 762,306, 762,350, 710,402, 154,402, 38,286],
+    slopes:[{x:53,y:145,w:201,h:146,ay:465}]
   },
   {
-    name:'Drawbridge', par:3, tee:[125,219], cup:[674,219], edge:lane,
-    gates:[gate(391,220,100,111)], sand:[oval(248,133,74,45),oval(558,307,74,45)]
+    name:'Drawbridge', par:3, tee:[125,219], cup:[674,219],
+    edge:[36,112, 110,38, 218,38, 296,116, 504,116, 582,38, 690,38, 764,112,
+      764,328, 690,402, 582,402, 504,324, 296,324, 218,402, 110,402, 36,328],
+    gates:[gate(391,220,70,44)], sand:[oval(191,119,55,40),oval(609,321,55,40)]
   },
   {
     name:'Skip Stone', par:3, tee:[124,295], cup:[655,178],
-    edge:[34,189, 112,111, 316,111, 389,38, 680,38, 766,124, 766,253, 688,331,
-      440,331, 366,405, 108,405, 34,331],
+    edge:[34,277, 154,157, 340,157, 550,95, 609,36, 694,36, 766,108,
+      766,248, 692,322, 560,322, 505,267, 370,307, 275,402, 107,402, 34,329],
     ramps:[{x:373,y:234}], water:[oval(454,215,63,100)]
   },
   {
-    name:'Secret Passage', par:3, tee:[130,313], cup:[669,130],
-    edge:[34,115, 113,36, 694,36, 765,107, 765,335, 698,402, 102,402, 34,334],
-    walls:[wall(403,36,403,307)], tunnels:[{x:245,y:140,u:522,v:228}],
-    sand:[oval(438,361,84,26)]
+    name:'Island Hop', par:3, tee:[130,313], cup:[673,128],
+    edge:[35,232, 180,87, 274,87, 330,143, 330,242, 176,396, 95,396, 35,336],
+    islands:[[475,243, 534,184, 534,113, 609,38, 690,38, 766,114, 766,215,
+      619,362, 528,362, 475,309]],
+    tunnels:[{x:245,y:154,u:556,v:280}]
   },
   {
-    name:'Zigzag Bay', par:4, tee:[130,271], cup:[664,167],
-    edge:[37,89, 90,36, 414,36, 476,98, 476,202, 570,202, 570,93, 636,36,
-      714,36, 767,89, 767,340, 706,401, 379,401, 318,340, 318,189, 221,189,
+    name:'Zigzag Bay', par:4, tee:[667,164], cup:[130,271],
+    edge:[37,89, 90,36, 414,36, 476,98, 476,190, 570,190, 570,93, 636,36,
+      714,36, 767,89, 767,340, 706,401, 379,401, 318,340, 318,210, 221,210,
       221,340, 160,401, 90,401, 37,348]
   },
   {
-    name:'Twin Lagoons', par:3, tee:[118,219], cup:[681,218], edge:lane,
-    water:[oval(278,157,83,102),oval(522,283,83,102)],
-    sand:[oval(360,343,60,27),oval(440,97,60,27)]
+    name:'The Windmill', par:3, tee:[128,137], cup:[668,302],
+    edge:[35,113, 110,38, 207,38, 269,100, 340,38, 460,38, 596,174,
+      700,174, 765,239, 765,326, 690,401, 593,401, 531,339, 460,401,
+      340,401, 204,265, 100,265, 35,200],
+    gates:[sail(400,220,0),sail(400,220,Math.PI/2)],
+    bumpers:[buoy(400,220,32)]
   },
   {
-    name:'Cross Current', par:3, tee:[129,305], cup:[673,287],
-    edge:[37,136, 135,38, 665,38, 763,136, 763,347, 709,401, 94,401, 37,344],
-    slopes:[{x:243,y:42,w:125,h:355,ay:-365},{x:432,y:42,w:125,h:355,ay:300}],
-    walls:[wall(400,401,400,204)], water:[oval(405,103,32,56)]
+    name:'The Atoll', par:3, tee:[400,343], cup:[400,101],
+    edge:[33,179, 104,108, 252,43, 548,43, 696,108, 767,179, 767,261,
+      696,332, 548,397, 252,397, 104,332, 33,261],
+    // The inner rail runs anticlockwise around a garden.
+    garden:[213,220, 288,285, 512,285, 587,220, 512,155, 288,155],
+    bumpers:[buoy(662,220,31)], sand:[oval(130,220,45,68)]
   },
   {
-    name:'Cut the Corner', par:4, tee:[118,314], cup:[688,316],
-    edge:[34,193, 191,36, 614,36, 766,188, 766,341, 705,402, 577,402, 517,342,
-      517,214, 275,214, 275,342, 215,402, 95,402, 34,341],
-    gates:[gate(396,125,46,65)], sand:[oval(174,227,71,34)]
+    name:'Diamond Bank', par:3, tee:[137,307], cup:[663,307],
+    edge:[35,254, 265,34, 535,34, 765,254, 765,336, 701,400, 595,400,
+      400,205, 205,400, 99,400, 35,336],
+    walls:[wall(156,194,247,107),wall(553,107,644,194)],
+    sand:[oval(400,145,80,30)]
   },
   {
-    name:'Volcano Run', par:4, tee:[129,138], cup:[670,274],
-    edge:[36,99, 100,35, 299,35, 375,111, 665,111, 765,211, 765,344, 704,405,
-      316,405, 241,330, 101,330, 36,265],
-    water:[oval(440,258,65,144)], ramps:[{x:356,y:278}],
-    walls:[wall(215,35,215,164)], sand:[oval(616,175,71,34)]
+    name:'Double Jump', par:4, tee:[715,301], cup:[121,140],
+    edge:[37,100, 99,38, 441,38, 555,152, 695,152, 763,220,
+      763,339, 700,402, 359,402, 245,288, 104,288, 37,221],
+    water:[oval(221,158,57,134),oval(574,281,57,134)],
+    ramps:[{x:642,y:299,reverse:true},{x:304,y:144,reverse:true}]
   },
   {
-    name:'Switchback', par:4, tee:[117,220], cup:[682,220], edge:lane,
-    walls:[wall(282,50,282,244),wall(518,390,518,196)],
-    water:[oval(421,253,40,53)]
+    name:'Spiral Shell', par:5, tee:[132,343], cup:[435,219],
+    edge:[35,155, 156,34, 625,34, 765,174, 765,266, 625,406, 94,406,
+      35,347, 35,281, 85,237, 35,187],
+    walls:[wall(35,281,553,281),wall(553,281,593,241),wall(593,241,593,196),
+      wall(593,196,553,156),wall(553,156,232,156)]
   },
   {
-    name:'Island Express', par:4, tee:[138,312], cup:[670,319],
-    edge:[36,99, 100,35, 698,35, 764,101, 764,340, 701,403, 100,403, 36,339],
-    walls:[wall(36,209,213,209),wall(331,35,331,299),wall(486,403,486,136)],
-    tunnels:[{x:148,y:116,u:586,v:106}], gates:[gate(621,222,92,58,Math.PI*2/3)],
-    sand:[oval(380,350,65,30)]
+    name:'Treasure Trail', par:4, tee:[661,310], cup:[400,115],
+    edge:[33,199, 90,78, 151,78, 195,122, 195,312, 146,361, 80,361, 33,268],
+    islands:[[305,94, 365,34, 435,34, 495,94, 495,269, 445,374, 355,374, 305,269],
+      [603,130, 658,75, 717,75, 765,123, 765,312, 684,393, 603,332]],
+    tunnels:[{x:677,y:151,u:126,v:153},{x:126,y:290,u:400,v:299}],
+    bumpers:[buoy(411,208,27)]
   },
   {
-    name:'Tidal Rush', par:4, tee:[111,145], cup:[680,301],
+    name:'Tidal Rush', par:4, tee:[681,299], cup:[111,145],
     edge:[32,92, 90,34, 309,34, 377,102, 482,102, 550,34, 707,34, 768,95, 768,342,
       705,405, 437,405, 369,337, 251,337, 183,405, 94,405, 32,343],
     water:[oval(298,141,71,101),oval(517,311,68,89)],
     gates:[gate(400,222,71,75)], slopes:[{x:578,y:39,w:99,h:170,ay:365}]
   },
   {
-    name:'Sunset Summit', par:5, tee:[123,308], cup:[686,137],
-    edge:[37,103, 105,35, 702,35, 765,98, 765,341, 701,405, 101,405, 37,341],
-    walls:[wall(226,405,226,199),wall(567,35,567,236)],
-    water:[oval(393,215,62,175)], ramps:[{x:312,y:148}],
-    gates:[gate(649,249,78,65)], sand:[oval(487,344,54,35)]
+    name:'The Crown', par:5, tee:[120,165], cup:[400,107],
+    edge:[35,77, 119,77, 260,218, 352,38, 448,38, 540,218,
+      681,77, 765,77, 765,330, 690,405, 110,405, 35,330],
+    walls:[wall(260,218,292,248),wall(292,248,508,248),wall(508,248,540,218)],
+    water:[oval(385,329,60,79)], ramps:[{x:304,y:326}],
+    gates:[gate(573,326,46,44)], tunnels:[{x:680,y:166,u:400,v:199}]
   }
 ];
 
-export const holes = links.map(h => {
+export const holes = links.map((h,index) => {
+  const outlines = [h.edge,...(h.islands || [])];
+  if (h.garden) outlines.push(h.garden);
   const rails = [];
-  for (let i=0; i<h.edge.length; i+=2) {
-    const j = (i+2) % h.edge.length;
-    rails.push(wall(h.edge[i], h.edge[i+1], h.edge[j], h.edge[j+1]));
+  for (const loop of outlines) {
+    for (let i=0; i<loop.length; i+=2) {
+      const j = (i+2) % loop.length;
+      rails.push(wall(loop[i], loop[i+1], loop[j], loop[j+1]));
+    }
   }
-  return {sand:[], water:[], slopes:[], walls:[], gates:[], tunnels:[], ramps:[], ...h, rails};
+  return {sand:[],water:[],slopes:[],walls:[],gates:[],tunnels:[],ramps:[],bumpers:[],
+    ...h, rails, outlines, region:Math.floor(index/6)};
 });
 export const par = holes.reduce((n,h) => n+h.par, 0);
 
 export function gateAt(g, time) {
+  if (g.spin) {
+    const theta = time*g.spin+g.phase;
+    const dx = Math.cos(theta)*g.length/2, dy = Math.sin(theta)*g.length/2;
+    return {...wall(g.x-dx,g.y-dy,g.x+dx,g.y+dy), spin:g.spin};
+  }
   const angle = time * 1.55 + g.phase;
   const y = g.y + g.travel * Math.sin(angle);
   return {...wall(g.x, y-g.length/2, g.x, y+g.length/2), vy:1.55*g.travel*Math.cos(angle)};
@@ -148,16 +173,25 @@ function bounce(b, w, limit) {
   if (b.x < Math.min(w.x,w.u)-limit || b.x > Math.max(w.x,w.u)+limit ||
       b.y < Math.min(w.y,w.v)-limit || b.y > Math.max(w.y,w.v)+limit) return;
   const [dx,dy] = nearest(b,w);
+  // Tangential velocity varies along a windmill sail. Sample it at the
+  // point of contact, relative to the pivot halfway along the segment.
+  const vx = w.spin ? -w.spin*(b.y-dy-(w.y+w.v)/2) : 0;
+  const vy = w.spin ? w.spin*(b.x-dx-(w.x+w.u)/2) : w.vy || 0;
+  rebound(b,dx,dy,limit,vx,vy,.76);
+}
+
+function rebound(b,dx,dy,limit,vx,vy,elasticity) {
   const d = Math.hypot(dx,dy);
   if (!d || d >= limit) return;
   const nx = dx/d, ny = dy/d;
   b.x += nx*(limit-d);
   b.y += ny*(limit-d);
-  const inward = -(b.vx*nx + (b.vy-(w.vy||0))*ny);
+  const inward = -((b.vx-vx)*nx + (b.vy-vy)*ny);
   if (inward <= 0) return;
-  b.vx += 1.76 * nx * inward;
-  b.vy += 1.76 * ny * inward;
+  b.vx += (1+elasticity) * nx * inward;
+  b.vy += (1+elasticity) * ny * inward;
   b.hit = Math.max(b.hit, inward);
+  return inward;
 }
 
 export function launch(lie, angle, power) {
@@ -191,10 +225,14 @@ export function tick(h,b,time) {
   for (const w of h.rails) bounce(b,w,radius);
   for (const w of h.walls) bounce(b,w,radius+9);
   for (const g of h.gates) bounce(b,gateAt(g,time),radius+10);
+  for (const o of h.bumpers) {
+    if (rebound(b,b.x-o.x,b.y-o.y,radius+o.r,0,0,.97)>40) b.effect='buoy';
+  }
   if (b.hit) b.flight = 0;
 
   for (const r of h.ramps) {
-    if (previous<=r.x && b.x>r.x && Math.abs(b.y-r.y) <= 44 && b.vx>120) {
+    const sign = r.reverse ? -1 : 1;
+    if ((previous-r.x)*sign<=0 && (b.x-r.x)*sign>0 && Math.abs(b.y-r.y)<=44 && b.vx*sign>120) {
       b.flight = 168;
       b.effect = 'jump';
     }

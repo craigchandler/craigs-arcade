@@ -13,22 +13,22 @@ const degrees = Math.PI/180;
 const routes = [
   [[-19,70]],
   [[3,48],[28,56]],
-  [[-85,38],[0,68]],
-  [[-23,50],[21,54]],
+  [[-128,44],[179,56]],
+  [[-29,52],[30,52]],
   [[-40,52],[36,54]],
-  [[-3,56],[-45,54]],
+  [[-179,64],[91,34],[0,62]],
   [[0,68]],
   [[-12,56]],
-  [[-56,40],[-32,54]],
-  [[-47,44],[42,50],[-41,54]],
-  [[15,48],[-79,36],[16,54]],
-  [[-63,88],[10,54]],
-  [[-76,74],[-1,60,3],[67,54]],
-  [[77,34],[0,54]],
-  [[28,44],[-63,44],[21,54]],
-  [[-6,34],[-91,40],[176,30],[65,54]],
-  [[47,42],[-41,44,2.5],[0,34],[53,42]],
-  [[-80,38],[1,40],[86,34],[0,38,2],[-92,45]]
+  [[-54,38],[-52,52]],
+  [[136,40],[-147,52],[131,52]],
+  [[43,51],[-8,58]],
+  [[-170,44],[-90,58],[-7,52]],
+  [[-40,76],[41,74]],
+  [[180,34],[-95,36],[-178,52]],
+  [[-10,66],[-85,44],[-178,64],[112,34],[0,52]],
+  [[-84,34],[90,50],[-126,30],[-57,52]],
+  [[-125,64],[168,38,2],[142,40],[-137,52]],
+  [[83,36],[2,52,1.5],[-4,36,2],[-84,34],[-91,50]]
 ];
 
 function onGreen(h,p) {
@@ -53,9 +53,9 @@ test('all holes have distinct layouts, clear tees and pins, and gates within the
     for (const g of h.gates) {
       for (let t=0;t<4.1;t+=.05) {
         const w=gateAt(g,t);
-        for (const y of [w.y,w.v]) {
-          assert.ok(onGreen(h,{x:w.x,y}),h.name);
-          for (const r of h.rails) assert.ok(Math.hypot(...nearest({x:w.x,y},r))>=9,h.name);
+        for (const end of [{x:w.x,y:w.y},{x:w.u,y:w.v}]) {
+          assert.ok(onGreen(h,end),h.name);
+          for (const r of h.rails) assert.ok(Math.hypot(...nearest(end,r))>=10,h.name);
         }
       }
     }
@@ -111,7 +111,7 @@ test('maximum-power drives and corner rebounds stay inside the playable boundary
 });
 
 test('friction, sand, banks, downhill roll, water and speed-sensitive cup capture',()=>{
-  const h={...holes[3],walls:[],sand:[],cup:[730,220]};
+  const h={...holes[3],bumpers:[],cup:[730,220]};
   const p={x:200,y:200};
   const putt=(course,power)=>predict(course,p,0,power,0).ball;
   const grass=putt(h,.4);
@@ -192,4 +192,65 @@ test('practice and malformed saves cannot replace a valid round or set a course 
   data.practice.players[0].x=-20;
   assert.equal(restore(data).practice,null);
   assert.equal(restore(data).best[17],1);
+});
+
+test('every hole has a distinct outline and the atoll garden is outside the green',()=>{
+  assert.equal(new Set(holes.map(h=>JSON.stringify(h.outlines))).size,18);
+  assert.equal(onGreen(holes[11],{x:400,y:220}),false);
+  assert.equal(holes[15].outlines.length,3);
+});
+
+test('life rings rebound and rotating sails change the shot with time',()=>{
+  const pier=holes[3], b=launch(point(pier.tee),0,.55);
+  while(!b.result && !b.effect) tick(pier,b,b.elapsed+step);
+  assert.equal(b.effect,'buoy');
+  assert.ok(b.vx<0);
+  const mill=holes[10];
+  const angle=Math.atan2(mill.cup[1]-mill.tee[1],mill.cup[0]-mill.tee[0]);
+  const first=predict(mill,point(mill.tee),angle,.65,0).ball;
+  const later=predict(mill,point(mill.tee),angle,.65,1).ball;
+  assert.ok(Math.hypot(first.x-later.x,first.y-later.y)>100);
+});
+
+test('both reverse ramps clear their water channels and tunnel exits are playable',()=>{
+  const h=holes[13];
+  for(const r of h.ramps) {
+    const b=launch({x:r.x+35,y:r.y},Math.PI,.36);
+    let jumped=false;
+    while(!b.result) {
+      tick(h,b,b.elapsed+step);
+      if(b.effect==='jump') jumped=true;
+    }
+    assert.ok(jumped);
+    assert.notEqual(b.result,'water');
+    assert.ok(b.x<r.x-168);
+  }
+  for(const h of holes) for(const t of h.tunnels) {
+    const dest={x:t.u,y:t.v};
+    assert.ok(onGreen(h,dest));
+    for(const w of [...h.rails,...h.walls]) assert.ok(Math.hypot(...nearest(dest,w))>radius);
+    for(const o of h.water) assert.ok(!inside(dest,o));
+  }
+});
+
+test('old rounds keep scores and turns while obsolete lies move back to the tee',()=>{
+  const data=fresh();
+  delete data.layout;
+  data.round=start(3,11);
+  data.round.turn=1;
+  for(const p of data.round.players) p.scores=Array(11).fill(3);
+  const [done,moved,legal]=data.round.players;
+  Object.assign(done,{x:673,y:287,strokes:2});
+  done.scores.push(2);
+  Object.assign(moved,{x:400,y:220,strokes:1});
+  Object.assign(legal,{x:135,y:300,strokes:1});
+  data.best[11]=2;
+  const updated=restore(data);
+  assert.equal(updated.round.turn,1);
+  assert.equal(updated.round.index,11);
+  assert.equal(updated.best[11],2);
+  assert.equal(updated.round.players[0].scores[11],2);
+  assert.deepEqual(updated.round.players[1],{...moved,...point(holes[11].tee),strokes:0});
+  assert.deepEqual(updated.round.players[2],legal);
+  assert.deepEqual(restore(updated),updated);
 });

@@ -1,6 +1,6 @@
 import {holes,par,step,launch,tick,predict,gateAt,nearest} from './course.mjs';
 import {key,start,fresh,restore,settle,total,teeOff,finished,complete} from './round.mjs';
-import {layout,loaded,rotation,draw,colours} from './draw.mjs';
+import {layout,loaded,rotation,draw,colours,holeMap} from './draw.mjs';
 
 const $ = id=>document.getElementById(id);
 const canvas=$('play'), dialog=document.querySelector('dialog');
@@ -81,7 +81,7 @@ function begin() {
   time=accumulator=0;
   shot=burst=null;
   cancel();
-  hint();
+  hint(round.index ? hole.name : '',2.2);
   hud();
   clearGate();
   resize();
@@ -184,7 +184,8 @@ function advance() {
   if (!shot.result) {
     tick(hole,shot,time);
     if (shot.hit>48) ping(410,164,Math.min(.17,shot.hit/2400),.115,0,'triangle');
-    if (shot.effect) ping(205,860,.09,.26);
+    if (shot.effect==='buoy') ping(680,350,.14,.24);
+    else if (shot.effect) ping(205,860,.09,.26);
     if (!shot.result) return;
     shot.wait=0;
     const wet=shot.result==='water';
@@ -277,7 +278,8 @@ function help() {
   panel('How to play',`
     <p>Drag back from the ball or anywhere on the course. Pull further for more power. Release to putt or drag back to your starting point to cancel.</p>
     <p>The dots predict your path. A gold ring means the ball will drop. Ease off if it rolls over the cup.</p>
-    <p>Bank off timber rails. Sand slows the ball, green arrows show downhill and yellow ramps jump water. A splash costs the shot and returns the ball. Enter the purple tunnel where the arrows point in.</p>
+    <p>Bank off the rails or bounce off a life ring. Time your shot to clear the gates and windmill. Arrows on the turf point downhill.</p>
+    <p>Sand slows the ball. Follow the gold ramps to jump water. A splash costs the shot and returns the ball. Enter a tunnel where the arrows point in and exit through its matching colour.</p>
     <p>Pass the device after each shot. Finished players sit out until the next hole. Fewest strokes wins.</p>
     <p>Keyboard players can aim with left and right, set power with up and down, and putt with Space.</p>`,menu);
   action('Resume',resume,'primary');
@@ -310,7 +312,9 @@ function select(back) {
       save.practice=start(round.players.length,i);
       change();
     },i===round.index?'active':'',content.querySelector('.choice'));
-    button.innerHTML=pad(i+1)+'<small>Par '+h.par+'</small>';
+    button.innerHTML='<span>'+pad(i+1)+'<small>Par '+h.par+'</small></span>'+
+      '<canvas width="240" height="132" aria-hidden="true"></canvas>'+h.name;
+    holeMap(button.querySelector('canvas'),h);
     button.title=h.name;
   });
   action('Return to round',leavePractice,'primary');

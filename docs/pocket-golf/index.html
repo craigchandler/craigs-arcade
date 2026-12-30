@@ -7,31 +7,29 @@
 <title>Pocket Golf · Craig’s Arcade</title>
 <link rel="icon" href="../assets/arcade.svg">
 <link rel="manifest" href="../manifest.webmanifest">
-<link rel="preload" href="jersey.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/dm-700.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="golf.css">
 <script type="module" src="game.mjs"></script>
 </head>
 <body>
 <svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="pause-icon" viewBox="0 0 20 20"><path d="M3 2h5v16H3zm9 0h5v16h-5z"/></symbol>
-  <symbol id="volume" viewBox="0 0 20 20"><path d="M0 7h4V5h2V3h2V1h2v18H8v-2H6v-2H4v-2H0zM12 6h2v2h1v4h-1v2h-2v-2h1V8h-1zM15 2h2v2h1v2h2v8h-2v2h-1v2h-2v-3h1v-2h1V7h-1V5h-1z"/></symbol>
-  <symbol id="muted" viewBox="0 0 20 20"><path d="M0 7h4V5h2V3h2V1h2v18H8v-2H6v-2H4v-2H0zM12 6h2v2h3V6h2v3h-2v2h2v3h-2v-2h-3v2h-2v-3h2V9h-2z"/></symbol>
-  <symbol id="down" viewBox="0 0 12 8"><path d="M0 0h3v2h2v2h2V2h2V0h3v3h-2v2H8v2H4V5H2V3H0z"/></symbol>
-  <symbol id="card" viewBox="0 0 22 22">
-    <path fill="#f69a31" d="M1 3h17v18H1z"/><path fill="#fffbdc" d="M3 4h13v15H3z"/>
-    <path fill="#83b4db" d="M6 1h7v4H6z"/><path fill="#37639a" d="M5 7h7v2H5zm0 4h5v2H5zm0 4h3v2H5z"/>
-    <path fill="#fa6044" d="M19 5h2v2h1v2h-2v2h-4V7h3z"/>
-    <path fill="#ffca28" d="M10 14h2v-2h2v-2h2V8h2v2h2v2h-2v2h-2v2h-2v2h-4z"/><path fill="#162c56" d="M9 17h2v2H9z"/>
+  <symbol id="pause-icon" viewBox="0 0 24 24"><rect x="5" y="3" width="5" height="18" rx="1.5"/><rect x="14" y="3" width="5" height="18" rx="1.5"/></symbol>
+  <symbol id="volume" viewBox="0 0 24 24"><path d="M2 8h4l6-5v18l-6-5H2z"/><path d="M15.5 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="muted" viewBox="0 0 24 24"><path d="M2 8h4l6-5v18l-6-5H2z"/><path d="m16 9 6 6m0-6-6 6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="down" viewBox="0 0 16 10"><path d="m2 2 6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="card" viewBox="0 0 24 24">
+    <rect x="4" y="3" width="16" height="19" rx="3" fill="#fdf7df"/>
+    <rect x="8" y="1" width="8" height="5" rx="1.6" fill="#f5be40"/>
+    <path d="M8 10h8m-8 4h8m-8 4h5" fill="none" stroke="#173946" stroke-width="2" stroke-linecap="round"/>
   </symbol>
-  <symbol id="flag" viewBox="0 0 22 22">
-    <path fill="#38ab49" d="M3 16h3v-2h10v2h3v1h2v3h-3v1H3v-1H1v-3h2z"/>
-    <path fill="#90ec46" d="M3 16h3v-2h10v2h3v3H3z"/><path fill="#273651" d="M6 16h6v2H6z"/>
-    <path fill="white" d="M8 1h2v16H8z"/><path fill="#ff3034" d="M10 2h5v1h3v1h2v1h2v1h-3v1h-4v1h-5z"/><path fill="#ffb145" d="M8 0h2v2H8z"/>
+  <symbol id="flag" viewBox="0 0 32 32">
+    <ellipse cx="16" cy="26" rx="15" ry="5" fill="#85c84c" stroke="#102a27" stroke-width="1.4"/>
+    <ellipse cx="13" cy="26" rx="5" ry="2" fill="#14262c"/>
+    <path d="M12 2v24" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+    <path d="M13 2Q20 0 30 7L13 14Z" fill="#ff3923" stroke="#ad2215" stroke-width=".7"/>
   </symbol>
-  <symbol id="hand" viewBox="0 0 23 24">
-    <path fill="#14244c" d="M7 2h2V0h4v2h2v6h4v2h3v2h1v8h-2v4H9v-2H7v-2H5v-2H3v-2H1v-5h4v1h2z"/>
-    <path fill="white" d="M9 2h4v11h1v-3h2v3h1v-2h2v2h2v6h-2v3h-9v-2H8v-2H6v-2H4v-3h1v1h2v2h2z"/>
-    <path fill="#9abdeb" d="M11 20h7v-2h2v2h-1v2h-8z"/>
+  <symbol id="hand" viewBox="0 0 24 24">
+    <path d="M8 20 2 12q-.5-3 2.5-2l3 3V3a1.7 1.7 0 0 1 3.4 0v7-2q1.8-2 3.5 0v2-1q2-2 3.5 0v2-1q1.6-1.5 3 1v5q-.5 6-5 6h-4q-2 0-4-2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
   </symbol>
 </svg>
 <canvas id="beach" aria-hidden="true"></canvas>
