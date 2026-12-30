@@ -1,0 +1,1098 @@
+<!doctype html>
+<html lang="en-AU">
+  <meta charset="utf-8" />
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1, viewport-fit=cover"
+  />
+  <title>Last Light</title>
+  <link rel="icon" href="../assets/arcade.svg" />
+  <link rel="manifest" href="../manifest.webmanifest" />
+  <style>
+    * {
+      box-sizing: border-box;
+      touch-action: manipulation;
+    }
+    body {
+      margin: 0;
+      background: radial-gradient(ellipse at top, #233049, #080d1a 75%);
+      color: #fff0cd;
+      font: 15px system-ui;
+      text-align: center;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right)
+        env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    main {
+      width: min(100%, 510px);
+      padding: 6px;
+      display: grid;
+      gap: 6px;
+    }
+    canvas {
+      width: 100%;
+      display: block;
+      image-rendering: pixelated;
+      border-radius: 12px;
+    }
+    #field {
+      width: min(100%, max(266px, calc((100dvh - 234px) * 0.857)));
+      margin: auto;
+      cursor: pointer;
+    }
+    button,
+    a {
+      display: grid;
+      place-content: center;
+      min-height: 45px;
+      min-width: 45px;
+      border: 1px solid #46566a;
+      background: linear-gradient(#27374e, #172236);
+      color: inherit;
+      border-radius: 10px;
+      font: 700 15px system-ui;
+      text-decoration: none;
+      cursor: pointer;
+      padding: 4px 8px;
+    }
+    button:active {
+      transform: translateY(2px);
+    }
+    button:disabled {
+      opacity: 0.68;
+      cursor: default;
+    }
+    .gold small {
+      color: #533118;
+    }
+    .gold {
+      background: linear-gradient(#ffde86, #ec9944);
+      color: #281b24;
+      border-color: #ffdf8d;
+    }
+    .row,
+    header {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .row > * {
+      flex: 1;
+    }
+    header {
+      justify-content: space-between;
+      font-weight: bold;
+    }
+    small,
+    p {
+      color: #b9cede;
+      font-size: 13px;
+      margin: 4px 0;
+      line-height: 1.45;
+    }
+    b {
+      color: #ffc261;
+    }
+    h1,
+    h2 {
+      font-family: Georgia, serif;
+      font-weight: normal;
+      margin: 6px 0;
+    }
+    h1 {
+      font-size: clamp(36px, 10vw, 58px);
+      letter-spacing: 0.08em;
+      text-shadow: 0 0 22px #ff993f88;
+    }
+    #panel {
+      display: grid;
+      gap: 6px;
+    }
+    #actions button {
+      padding: 4px;
+      font-size: 14px;
+      line-height: 1.4;
+      min-height: 60px;
+    }
+    #actions.upgrading button:first-child {
+      flex: 2.5;
+    }
+    #actions small {
+      margin: 0;
+      font-size: 12px;
+    }
+    #actions button {
+      min-width: 0;
+    }
+    #hint {
+      font-size: 13px;
+      min-height: 20px;
+    }
+    #levels {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    #levels button {
+      min-height: 57px;
+    }
+    dialog {
+      width: min(94%, 430px);
+      background: #101b2e;
+      color: inherit;
+      border: 1px solid #73634e;
+      border-radius: 17px;
+      padding: 14px;
+      box-shadow: 0 15px 60px black;
+    }
+    dialog::backdrop {
+      background: #030714cc;
+    }
+    dialog > * {
+      margin: 7px auto;
+      width: 100%;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (min-aspect-ratio: 6/5) and (min-width: 550px) {
+      main {
+        width: min(100%, 920px);
+        grid-template-columns: minmax(245px, 1.25fr) minmax(285px, 1fr);
+        align-items: center;
+        gap: 12px;
+      }
+      #field {
+        width: min(100%, calc((100dvh - 14px) * 0.857));
+      }
+      #panel {
+        gap: 12px;
+      }
+    }
+    @media (max-height: 660px) {
+      #levels button {
+        min-height: 48px;
+      }
+      dialog canvas {
+        width: 74%;
+      }
+      h1 {
+        font-size: 32px;
+      }
+      dialog {
+        padding: 8px;
+      }
+      dialog > * {
+        margin: 4px auto;
+      }
+    }
+    @media (max-height: 560px) {
+      dialog canvas {
+        display: none;
+      }
+      dialog {
+        padding: 6px;
+      }
+      #levels button {
+        min-height: 44px;
+      }
+      dialog > * {
+        margin: 3px auto;
+      }
+      h1 {
+        font-size: 28px;
+      }
+    }
+  </style>
+  <main>
+    <canvas
+      id="field"
+      width="360"
+      height="420"
+      aria-label="Battlefield. Tap a plus to build or a tower to upgrade."
+    ></canvas>
+    <section id="panel">
+      <header>
+        <span id="stage"></span><span style="color: #ff9794" id="life"></span
+        ><b id="gold"></b><button id="speed">1×</button
+        ><button id="pause" aria-label="Pause">Ⅱ</button>
+      </header>
+      <div id="hint" aria-live="polite"></div>
+      <div id="actions" class="row"></div>
+      <button id="wave" class="gold"></button>
+    </section>
+  </main>
+  <dialog id="menu"><a id="back" href="../">Back to arcade</a></dialog>
+  <script>
+    'use strict'
+    const $ = (id) => document.getElementById(id)
+    const field = $('field'),
+      menu = $('menu'),
+      back = $('back'),
+      ctx = field.getContext('2d')
+    // Routes and build sites on a six by seven grid, encoded as column-row pairs.
+    const maps = [
+      [
+        'Pine Hollow',
+        '00 40 42 12 14 54 56',
+        '01 11 21 31 51 03 23 33 43 15 35 45',
+      ],
+      [
+        'Blue Ford',
+        '50 10 13 43 45 05 06',
+        '00 01 21 31 41 22 32 52 04 14 34 54',
+      ],
+      [
+        'Ash Ridge',
+        '00 02 32 30 50 54 24 26',
+        '11 21 41 13 33 43 05 15 35 45 55',
+      ],
+      [
+        'Moonfen',
+        '20 21 51 53 03 05 35 36',
+        '10 30 40 02 12 32 42 14 24 44 54 16',
+      ],
+      [
+        'Wolf Pass',
+        '00 20 23 03 05 55 56',
+        '01 11 31 12 32 43 14 24 34 44 16 36',
+      ],
+      [
+        'Glass Lake',
+        '50 52 12 10 00 05 45 46',
+        '20 30 21 41 13 23 43 53 14 34 54 26',
+      ],
+      [
+        'Starfall',
+        '00 01 41 44 14 16 56',
+        '10 30 50 02 12 32 52 23 53 05 25 45',
+      ],
+      [
+        'Last Watch',
+        '30 32 02 04 54 56',
+        '00 10 20 11 21 41 13 23 33 43 15 35 45',
+      ],
+    ]
+    const types = [
+      {
+        name: 'Flare',
+        colour: '#ffae51',
+        range: 104,
+        damage: 10,
+        delay: 0.45,
+        cost: 55,
+        info: 'Rapid fire · hunts the leader',
+      },
+      {
+        name: 'Mortar',
+        colour: '#ff827d',
+        range: 126,
+        damage: 31,
+        delay: 1.9,
+        cost: 90,
+        info: 'Blast radius 54 · breaks armour',
+      },
+      {
+        name: 'Frost',
+        colour: '#80edff',
+        range: 93,
+        damage: 6,
+        delay: 1.1,
+        cost: 70,
+        info: 'Pulse · slows nearby foes by 40%',
+      },
+    ]
+    const foes = [
+      ['Shade', 1, 34, 1],
+      ['Runner', 0.66, 58, 1],
+      ['Shell', 2, 25, 2],
+      ['Warden', 12, 25, 6],
+    ]
+    const key = 'last-light-v1',
+      waves = 12
+    let records = []
+    try {
+      let r = JSON.parse(localStorage.getItem(key))
+      if (Array.isArray(r)) records = r
+    } catch {}
+    function save() {
+      try {
+        localStorage.setItem(key, JSON.stringify(records))
+      } catch {}
+    }
+    let level,
+      path,
+      pads,
+      length,
+      hp,
+      cash,
+      round,
+      active,
+      enemies,
+      shots,
+      queue,
+      timer,
+      selected,
+      fast,
+      finished,
+      kills,
+      elapsed,
+      scene
+    const points = (str) =>
+      str
+        .split(' ')
+        .map((pair) => ({ x: 30 + 60 * pair[0], y: 30 + 60 * pair[1] }))
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y)
+    function setup(n, resume = false) {
+      accumulator = 0
+      level = n
+      path = points(maps[n][1])
+      pads = points(maps[n][2])
+      path.unshift({ x: path[0].x, y: -20 })
+      length = 0
+      path.forEach((p, i) => {
+        if (i) length += dist(p, path[i - 1])
+        p.at = length
+      })
+      hp = 15
+      cash = 160
+      round = kills = elapsed = 0
+      active = finished = fast = false
+      selected = -1
+      enemies = []
+      shots = []
+      queue = []
+      const s = records[n]?.checkpoint
+      if (
+        resume &&
+        s &&
+        Number.isInteger(s.round) &&
+        s.round >= 0 &&
+        s.round < waves &&
+        Number.isInteger(s.hp) &&
+        s.hp > 0 &&
+        s.hp <= 15 &&
+        [s.cash, s.kills].every((v) => Number.isSafeInteger(v) && v >= 0) &&
+        Array.isArray(s.build) &&
+        s.build.length === pads.length &&
+        s.build.every((v) => Number.isInteger(v) && v >= 0 && v <= 9)
+      ) {
+        hp = s.hp
+        cash = s.cash
+        round = s.round
+        kills = s.kills
+        s.build.forEach((v, i) => {
+          if (v)
+            Object.assign(pads[i], {
+              type: Math.floor((v - 1) / 3),
+              rank: ((v - 1) % 3) + 1,
+              cool: 0,
+            })
+        })
+      }
+      scene = landscape()
+      menu.close()
+      ui()
+      draw()
+    }
+    function checkpoint() {
+      records[level] = {
+        best: best(level),
+        checkpoint: {
+          round,
+          hp,
+          cash,
+          kills,
+          build: pads.map((p) => (p.rank ? p.type * 3 + p.rank : 0)),
+        },
+      }
+      save()
+    }
+    function best(n) {
+      return Number.isSafeInteger(records[n]?.best) ? records[n].best : 0
+    }
+    function lineUp(w) {
+      const list = Array.from({ length: 16 + Math.floor(w / 2) }, (_, i) =>
+        w >= 4 && i % 5 === 3 ? 2 : w >= 2 && i % 4 === 1 ? 1 : 0,
+      )
+      if (w % 4 === 0) list.push(3)
+      return list
+    }
+    let audio,
+      muted = false
+    function tone(pitch, duration = 0.1) {
+      if (muted || !window.AudioContext) return
+      try {
+        audio ??= new AudioContext()
+        const osc = audio.createOscillator(),
+          gain = audio.createGain()
+        osc.frequency.value = pitch
+        osc.frequency.exponentialRampToValueAtTime(
+          pitch * 1.4,
+          audio.currentTime + duration,
+        )
+        gain.gain.value = 0.05
+        gain.gain.exponentialRampToValueAtTime(
+          0.0001,
+          audio.currentTime + duration,
+        )
+        osc.connect(gain).connect(audio.destination)
+        osc.start()
+        osc.stop(audio.currentTime + duration)
+      } catch {}
+    }
+    function launch() {
+      if (active || finished || !pads.some((p) => p.rank)) return
+      tone(220, 0.4)
+      checkpoint()
+      round++
+      queue = lineUp(round)
+      active = true
+      timer = 0
+      selected = -1
+      ui()
+    }
+    function place(e) {
+      const i = path.findIndex((p) => p.at >= e.d)
+      const b = path[i],
+        a = path[i - 1],
+        t = (e.d - a.at) / (b.at - a.at)
+      e.x = a.x + (b.x - a.x) * t
+      e.y = a.y + (b.y - a.y) * t
+    }
+    const reach = (p) => types[p.type].range + (p.rank - 1) * 9
+    function fire(p) {
+      const t = types[p.type],
+        inRange = enemies.filter((e) => e.life > 0 && dist(p, e) <= reach(p))
+      if (!inRange.length) return
+      const target = inRange.reduce((a, b) => (a.d > b.d ? a : b))
+      p.cool = t.delay
+      const victims =
+        p.type === 2
+          ? inRange
+          : p.type === 1
+            ? enemies.filter((e) => dist(e, target) <= 54)
+            : [target]
+      for (const e of victims) {
+        if (e.life <= 0) continue
+        if (p.type === 2) e.slow = 1.45
+        e.life -=
+          t.damage *
+          [0, 1, 2.15, 4][p.rank] *
+          (e.kind === 2 && p.type === 0 ? 0.35 : 1)
+        if (e.life <= 0) {
+          cash += e.kind === 3 ? 35 : e.kind === 2 ? 6 : 3
+          kills++
+          refreshBudget()
+        }
+      }
+      shots.push({
+        x: p.x,
+        y: p.y - 12,
+        tx: target.x,
+        ty: target.y,
+        type: p.type,
+        r: reach(p),
+        time: 0.23,
+      })
+    }
+
+    function tick(dt) {
+      elapsed += dt
+      shots = shots.filter((s) => (s.time -= dt) > 0)
+      if (!active) return
+      timer -= dt
+      if (queue.length && timer <= 0) {
+        const kind = queue.shift(),
+          max =
+            foes[kind][1] *
+            (22 + round * 5 + round * round * 1.1) *
+            (1 + level * 0.135)
+        enemies.push({ kind, max, life: max, d: 0, slow: 0 })
+        timer += queue.length % 4 === 0 ? 2.55 : 0.74
+      }
+      for (const e of enemies) {
+        e.slow -= dt
+        e.d +=
+          dt * foes[e.kind][2] * (e.slow > 0 ? (e.kind === 3 ? 0.8 : 0.6) : 1)
+        if (e.d >= length) {
+          hp = Math.max(0, hp - foes[e.kind][3])
+          e.life = 0
+          if (!hp) return finish(false)
+          $('life').textContent = '♥ ' + hp
+        } else place(e)
+      }
+      for (const p of pads) if (p.rank && (p.cool -= dt) <= 0) fire(p)
+      enemies = enemies.filter((e) => e.life > 0)
+      if (!queue.length && !enemies.length) {
+        active = false
+        cash += 22
+        tone(660, 0.5)
+        if (round === waves) return finish(true)
+        for (const p of pads) if (p.rank) p.cool = 0
+        checkpoint()
+        ui()
+      }
+    }
+    function refund(p) {
+      let amount = types[p.type].cost
+      for (let rank = 1; rank < p.rank; rank++)
+        amount += upgrade({ type: p.type, rank })
+      return Math.max(types[0].cost, Math.floor(amount * 0.8))
+    }
+    function sell() {
+      const p = pads[selected]
+      if (!p?.rank || active) return
+      cash += refund(p)
+      delete p.rank
+      delete p.type
+      selected = -1
+      ui()
+    }
+    const upgrade = (p) =>
+      Math.round(types[p.type].cost * (p.rank === 1 ? 1.1 : 1.65))
+    function buy(i) {
+      const p = pads[selected]
+      if (!p || p.rank === 3) return
+      const cost = p.rank ? upgrade(p) : types[i].cost
+      if (cash < cost) return
+      cash -= cost
+      tone(p.rank ? 740 : 480)
+      if (p.rank) p.rank++
+      else Object.assign(p, { type: i, rank: 1, cool: 0 })
+      ui()
+    }
+    // Paint the static terrain once. All sprites share the cover's pixel palette.
+    let c = ctx,
+      seed
+    function rand() {
+      seed = (seed * 16807) % 2147483647
+      return seed / 2147483647
+    }
+    function rect(x, y, w, h, col) {
+      c.fillStyle = col
+      c.fillRect(Math.round(x), Math.round(y), w, h)
+    }
+    function disc(x, y, r, col) {
+      c.fillStyle = col
+      c.beginPath()
+      c.arc(x, y, r, 0, 7)
+      c.fill()
+    }
+    function glow(x, y, r, col) {
+      const g = c.createRadialGradient(x, y, 0, x, y, r)
+      g.addColorStop(0, col)
+      g.addColorStop(1, col.slice(0, 7) + '00')
+      disc(x, y, r, g)
+    }
+    function line(x, y, u, v, col, w) {
+      c.beginPath()
+      c.moveTo(x, y)
+      c.lineTo(u, v)
+      c.strokeStyle = col
+      c.lineWidth = w
+      c.stroke()
+    }
+    function pine(x, y, h, col, edge) {
+      rect(x - 1, y - h, 3, h, col)
+      for (let j = 0; j < h - 3; j += 2) {
+        const w = Math.floor((j % 10) * 0.32 + j * 0.21)
+        rect(x - w, y - h + j, w * 2 + 1, 3, col)
+        if (edge) rect(x - w, y - h + j, Math.max(1, w * 0.6), 2, edge)
+      }
+    }
+    function house(x, y) {
+      rect(x - 10, y - 13, 21, 14, '#24182b')
+      rect(x - 8, y - 11, 16, 11, '#a05337')
+      rect(x + 4, y - 23, 4, 10, '#40283b')
+      for (let i = 0; i < 7; i++) {
+        rect(x - i * 2, y - 25 + i * 2, 2 + i * 4, 3, '#371f33')
+        rect(x - i * 2, y - 25 + i * 2, 4, 2, '#ffa042')
+      }
+      rect(x - 5, y - 9, 4, 5, '#fff69a')
+      rect(x + 2, y - 8, 4, 8, '#482437')
+      glow(x - 3, y - 7, 18, '#ff942aaa')
+    }
+    function tower(x, y, type, rank) {
+      const col = types[type].colour
+      rect(x - 13, y - 5, 26, 12, '#0b1021')
+      rect(x - 10, y - 18, 20, 20, '#39445f')
+      rect(x - 8, y - 15, 4, 16, '#707690')
+      rect(x - 12, y - 5, 24, 4, '#515673')
+      rect(x - 13, y - 19, 26, 6, '#181930')
+      rect(x - 11, y - 18, 22, 2, col)
+      glow(x, y - 21, 34, col + '80')
+      if (type === 0) {
+        rect(x - 7, y - 30, 14, 11, '#b95528')
+        rect(x - 4, y - 30, 8, 11, '#ffed88')
+        for (let i = 0; i < 6; i++)
+          rect(x - 2 * i, y - 41 + 2 * i, i * 4 + 2, 2, '#462538')
+        rect(x - 1, y - 44, 3, 5, '#ffdb71')
+      } else if (type === 1) {
+        line(x, y - 19, x + 7, y - 30, '#16172c', 15)
+        line(x - 2, y - 20, x + 5, y - 31, '#986077', 6)
+        line(x + 1, y - 35, x + 14, y - 27, col, 5)
+        disc(x, y - 20, 6, '#422334')
+        disc(x, y - 20, 3, col)
+      } else
+        for (let i = -9; i <= 9; i++) {
+          let w = 7 - Math.floor(Math.abs(i) * 0.75)
+          rect(x - w, y - 29 + i, w, 1, '#e2ffff')
+          rect(x, y - 29 + i, w, 1, '#49ccfa')
+        }
+      for (let i = 0; i < rank; i++)
+        rect(x - (rank - 1) * 4 + i * 8 - 2, y + 2, 4, 3, col)
+    }
+    function monster(x, y, k) {
+      const col = ['#bb83ff', '#ff705e', '#78b9ca', '#ff4565'][k]
+      glow(x, y, 21, col + '55')
+      rect(x - 9, y - 6, 18, 13, '#09091a')
+      rect(x - 6, y - 9, 12, 3, col)
+      if (k === 1) {
+        for (let i of [-1, 1]) line(x + 5 * i, y + 3, x + 14 * i, y - 9, col, 4)
+      } else if (k === 2) {
+        rect(x - 11, y - 6, 22, 5, col)
+        rect(x - 11, y - 1, 4, 9, '#416a91')
+        rect(x + 7, y - 1, 4, 9, '#416a91')
+      } else
+        for (let i of [-1, 1]) {
+          rect(x + i * 8 - 1, y - 12, 3, 8, col)
+          rect(x + i * 5 - 1, y + 6, 3, 4, col)
+        }
+      rect(x - 5, y, 4, 3, '#fff5ba')
+      rect(x + 2, y, 4, 3, '#fff5ba')
+      if (k === 3) rect(x - 1, y - 15, 3, 8, '#ffb451')
+    }
+    function banner() {
+      const a = document.createElement('canvas')
+      a.width = 320
+      a.height = 160
+      c = a.getContext('2d')
+      seed = 82
+      const sky = c.createLinearGradient(0, 0, 0, 125)
+      ;['#101334', '#3c3970', '#d36e69', '#ffbf64'].forEach((v, i) =>
+        sky.addColorStop(i / 3, v),
+      )
+      rect(0, 0, 320, 160, sky)
+      for (let i = 0; i < 130; i++)
+        rect(rand() * 320, rand() * 80, 1, 1, '#ffead4')
+      glow(187, 52, 76, '#ffca7499')
+      disc(187, 52, 31, '#ffe4a2')
+      for (let j = 0; j < 3; j++)
+        for (let x = 0; x < 320; x += 2) {
+          let y =
+            78 +
+            18 * j +
+            14 * Math.sin(x / 21 + j) +
+            6 * Math.sin(x / 9) +
+            rand() * 4
+          rect(x, y, 2, 110, ['#664571', '#322952', '#161936'][j])
+          if (j && rand() < 0.5)
+            pine(x, y + 3, rand() * 28 + 8, j === 1 ? '#322952' : '#161936')
+        }
+      for (let x = 0; x < 320; x += 2)
+        rect(x, 105 + Math.abs(160 - x) * 0.26 + rand() * 3, 2, 60, '#101427')
+      glow(163, 100, 86, '#ff8c28bb')
+      for (let i of [112, 132, 191, 211])
+        house(i, 112 + Math.abs(i - 160) * 0.22)
+      c.save()
+      c.translate(160, 106)
+      c.scale(2, 2)
+      tower(0, 0, 0, 3)
+      c.restore()
+      glow(160, 56, 48, '#ff951acc')
+      rect(155, 48, 11, 16, '#fffcd1')
+      for (let x of [5, 32, 61, 265, 289, 317])
+        pine(x, 156, 60 + rand() * 87, '#090e20', '#242043')
+      for (let x of [79, 235, 253]) monster(x, 140 + rand() * 9, 0)
+      for (let i = 0; i < 64; i++)
+        rect(92 + rand() * 132, 70 + rand() * 90, 2, 2, '#ffd478')
+      c = ctx
+      return a
+    }
+    function landscape() {
+      const a = document.createElement('canvas')
+      a.width = 360
+      a.height = 420
+      c = a.getContext('2d')
+      seed = level + 3
+      rect(0, 0, 360, 420, '#10192c')
+      const tint = [
+        '#216052',
+        '#235785',
+        '#7b3944',
+        '#485089',
+        '#376560',
+        '#287494',
+        '#583671',
+        '#844235',
+      ][level]
+      for (let i = 0; i < 42; i++)
+        glow(rand() * 360, rand() * 420, 95, tint + '64')
+      for (let i = 0; i < 1900; i++)
+        rect(
+          rand() * 360,
+          rand() * 420,
+          rand() * 6 + 1,
+          2,
+          rand() < 0.6 ? '#070f242e' : '#9af3d51c',
+        )
+      function road(width, col) {
+        c.beginPath()
+        for (const p of path) c.lineTo(p.x, p.y)
+        c.lineJoin = 'round'
+        c.strokeStyle = col
+        c.lineWidth = width
+        c.stroke()
+      }
+      road(39, '#080f22')
+      road(33, '#665369')
+      road(29, '#3c354d')
+      for (let i = 1; i < path.length; i++) {
+        const p = path[i],
+          q = path[i - 1]
+        for (let j = 0; j < p.at - q.at; j += 3) {
+          let t = j / (p.at - q.at),
+            x = q.x + (p.x - q.x) * t,
+            y = q.y + (p.y - q.y) * t
+          rect(x + rand() * 19 - 11, y + rand() * 19 - 10, 5, 3, '#d4b49625')
+          if (j % 60 === 30) {
+            c.save()
+            c.translate(x, y)
+            c.rotate(Math.atan2(p.y - q.y, p.x - q.x))
+            for (let d of [-1, 1]) line(-3, d * 4, 2, 0, '#f3c68c99', 2)
+            c.restore()
+          }
+        }
+      }
+      for (let y = 0; y <= 440; y += 9)
+        for (let x = 0; x <= 360; x += 10) {
+          if (rand() < 0.48 || pads.some((p) => dist(p, { x, y }) < 28))
+            continue
+          if (
+            path.some((p, i) => {
+              const q = path[i - 1] || p
+              return (
+                x > Math.min(p.x, q.x) - 23 &&
+                x < Math.max(p.x, q.x) + 23 &&
+                y >= Math.min(p.y, q.y) - 20 &&
+                y < Math.max(p.y, q.y) + 45
+              )
+            })
+          )
+            continue
+          pine(x, y, 15 + rand() * 22, '#091426', tint)
+        }
+      const end = path.at(-1)
+      glow(end.x, end.y, 88, '#ff9439f0')
+      house(end.x - 15, end.y + 13)
+      house(end.x + 14, end.y + 11)
+      house(end.x, end.y - 3)
+      c = ctx
+      return a
+    }
+    function draw() {
+      c.drawImage(scene, 0, 0)
+      const p = pads[selected]
+      if (p) {
+        const r = p.rank ? reach(p) : types[0].range
+        disc(p.x, p.y, r, '#ffdf891a')
+        c.lineWidth = 1
+        c.strokeStyle = '#ffd98099'
+        c.stroke()
+      }
+      glow(path[0].x, 5, 40, '#ed42ac90')
+      for (const site of pads) {
+        const { x, y, rank, type } = site
+        if (rank) {
+          glow(x, y, 51, types[type].colour + '66')
+          tower(x, y, type, rank)
+        } else {
+          disc(x, y, 18, '#0a1225')
+          c.strokeStyle = p === site ? '#ffc865' : '#91a7ba'
+          c.lineWidth = 2
+          c.stroke()
+          rect(x - 7, y - 1, 14, 2, '#fff0ba')
+          rect(x - 1, y - 7, 2, 14, '#fff0ba')
+        }
+        if (site === p) {
+          c.strokeStyle = '#ffce64'
+          c.lineWidth = 2
+          c.strokeRect(x - 21, y - 21, 42, 42)
+        }
+      }
+      for (const e of enemies) {
+        c.save()
+        c.translate(
+          Math.round(e.x),
+          Math.round(e.y + Math.sin(elapsed * 8 + e.d) * 1.5),
+        )
+        if (e.kind === 3) c.scale(1.6, 1.6)
+        monster(0, 0, e.kind)
+        rect(-10, -18, 20, 3, '#080e1a')
+        rect(
+          -10,
+          -18,
+          (20 * e.life) / e.max,
+          3,
+          e.slow > 0 ? '#7dfaff' : '#ff8067',
+        )
+        c.restore()
+      }
+      for (const s of shots) {
+        c.globalAlpha = s.time / 0.23
+        const col = types[s.type].colour
+        if (s.type === 2) {
+          disc(s.x, s.y + 12, s.r, '#7afaff33')
+          c.strokeStyle = col
+          c.lineWidth = 2
+          c.stroke()
+        } else {
+          line(s.x, s.y, s.tx, s.ty, col, 3)
+          glow(s.tx, s.ty, s.type ? 54 : 15, col + 'ed')
+        }
+      }
+      c.globalAlpha = 1
+      for (let i = 0; i < 44; i++) {
+        const t = i * 49 + elapsed
+        rect(
+          ((i * 107) % 360) + 6 * Math.cos(t),
+          ((i * 73) % 420) + 4 * Math.sin(t),
+          2,
+          2,
+          'rgba(255,222,117,' + (0.4 + 0.4 * Math.sin(t)) + ')',
+        )
+      }
+    }
+    function button(label, fn, disabled = false, primary = false) {
+      const el = document.createElement('button')
+      el.innerHTML = label
+      el.onclick = fn
+      el.disabled = disabled
+      if (primary) el.className = 'gold'
+      return el
+    }
+    // Keep the same button under the player's finger while rewards arrive.
+    function refreshBudget() {
+      $('gold').textContent = '◆ ' + cash
+      const p = pads[selected],
+        actions = $('actions').children
+      if (!p) return
+      if (p.rank) actions[0].disabled = p.rank === 3 || cash < upgrade(p)
+      else types.forEach((t, i) => (actions[i].disabled = cash < t.cost))
+    }
+    function ui() {
+      $('life').textContent = '♥ ' + hp
+      $('gold').textContent = '◆ ' + cash
+      $('stage').textContent = 'Wave ' + (round || 1) + '/12'
+      $('speed').textContent = fast ? '3×' : '1×'
+      const p = pads[selected],
+        actions = $('actions')
+      actions.classList.toggle('upgrading', !!p?.rank)
+      actions.replaceChildren()
+      if (p?.rank) {
+        const t = types[p.type]
+        $('hint').textContent = t.name + ' ' + p.rank + '/3 · ' + t.info
+        const label =
+          p.rank === 3
+            ? 'Max level'
+            : 'Upgrade ◆ ' +
+              upgrade(p) +
+              '<br><small>' +
+              Math.round(t.damage * [1, 2.15, 4][p.rank]) +
+              ' damage · +9 range</small>'
+        actions.append(
+          button(label, () => buy(), p.rank === 3 || cash < upgrade(p)),
+          button('Done', () => {
+            selected = -1
+            ui()
+          }),
+          button('Sell<br>◆ ' + refund(p), sell, active),
+        )
+      } else {
+        $('hint').textContent = p
+          ? 'Choose a tower · ring shows Flare range'
+          : !pads.some((q) => q.rank)
+            ? maps[level][0] + ' · Tap a + near a bend'
+            : !round
+              ? 'Tap a tower to upgrade or send the wave'
+              : maps[level][0] + ' · Tap + or a tower'
+        types.forEach((t, i) =>
+          actions.append(
+            button(
+              '<span style="color:' +
+                t.colour +
+                '">' +
+                t.name +
+                ' ◆' +
+                t.cost +
+                '</span><small>' +
+                ['Rapid', 'Blast', 'Slow'][i] +
+                '</small>',
+              () => buy(i),
+              !p || cash < t.cost,
+            ),
+          ),
+        )
+      }
+      const w = active ? round : round + 1,
+        list = lineUp(w)
+      const summary = foes
+        .map(([name], i) => {
+          const count = list.filter((k) => k === i).length
+          return count ? count + '× ' + name : ''
+        })
+        .filter(Boolean)
+        .join(' · ')
+      $('wave').innerHTML =
+        (active ? 'Defending' : 'Start wave ' + w) +
+        '<br><span style="font-size:12px">' +
+        summary +
+        '</span>'
+      $('wave').disabled = active || !pads.some((q) => q.rank)
+    }
+    field.onclick = (e) => {
+      const r = field.getBoundingClientRect(),
+        point = {
+          x: ((e.clientX - r.left) * 360) / r.width,
+          y: ((e.clientY - r.top) * 420) / r.height,
+        }
+      selected = pads.findIndex((p) => dist(point, p) <= 30)
+      ui()
+      draw()
+    }
+    $('speed').onclick = () => {
+      fast = !fast
+      ui()
+    }
+    $('wave').onclick = launch
+    function show(title, sub, buttons, art = true) {
+      menu.replaceChildren()
+      if (art) menu.append(banner())
+      const h = document.createElement(title === 'Last Light' ? 'h1' : 'h2')
+      h.textContent = title
+      const desc = document.createElement('p')
+      desc.textContent = sub
+      menu.append(h, desc, ...buttons, back)
+      if (!menu.open) menu.showModal()
+      menu.scrollTop = 0
+    }
+    function titleScreen() {
+      const grid = document.createElement('div')
+      grid.id = 'levels'
+      maps.forEach(([name], i) => {
+        const s = records[i]?.checkpoint
+        grid.append(
+          button(
+            i +
+              1 +
+              ' · ' +
+              name +
+              '<small>' +
+              (s && Number.isInteger(s.round)
+                ? 'Resume wave ' + (s.round + 1)
+                : best(i)
+                  ? 'Best ' + best(i)
+                  : 'Start watch') +
+              '</small>',
+            () => setup(i, true),
+            false,
+            i === maps.findIndex((_, j) => !best(j)),
+          ),
+        )
+      })
+      show(
+        'Last Light',
+        'Guard the village through 12 waves. Choose your watch.',
+        [grid],
+      )
+    }
+    function pause() {
+      if (menu.open) return
+      show(
+        maps[level][0],
+        'Runners sprint. Shells resist Flare. Wardens take six hearts. Progress saves at wave boundaries.',
+        [
+          button('Resume', () => menu.close(), false, true),
+          button(muted ? 'Sound off' : 'Sound on', (e) => {
+            muted = !muted
+            e.currentTarget.textContent = muted ? 'Sound off' : 'Sound on'
+            tone(480)
+          }),
+          button('Restart map', () => setup(level)),
+          button('Choose map', titleScreen),
+        ],
+      )
+    }
+    $('pause').onclick = pause
+    menu.oncancel = (e) => e.preventDefault()
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && active) pause()
+    })
+    function finish(win) {
+      active = false
+      finished = true
+
+      const score = kills * 10 + hp * 100 + cash,
+        record = score > best(level)
+      if (win) {
+        records[level] = { best: Math.max(score, best(level)) }
+        save()
+      }
+      tone(win ? 880 : 80, 1)
+      draw()
+      const next = win && level < 7
+      show(
+        win ? '✦ Dawn breaks ✦' : 'The light fades',
+        maps[level][0] +
+          ' · ' +
+          kills +
+          ' foes fallen · ' +
+          (win
+            ? (record ? 'New best! ' : 'Score ') +
+              score +
+              ' · ' +
+              hp +
+              ' hearts left'
+            : 'Wave ' + round + ' of 12. Try another formation.'),
+        [
+          button(
+            next
+              ? 'Next · ' + maps[level + 1][0]
+              : win
+                ? 'Play again'
+                : 'Retry wave ' + round,
+            () => setup(next ? level + 1 : level, !win),
+            false,
+            true,
+          ),
+          button('Choose map', titleScreen),
+        ],
+        win,
+      )
+    }
+    let last = 0,
+      accumulator = 0
+    const step = 1 / 30
+    if (location.protocol !== 'file:' && 'serviceWorker' in navigator)
+      navigator.serviceWorker.register('../sw.js').catch(() => {})
+    function frame(now) {
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      if (!menu.open) {
+        accumulator += dt * (fast ? 3 : 1)
+        while (accumulator >= step && !finished) {
+          tick(step)
+          accumulator -= step
+        }
+        draw()
+      }
+      requestAnimationFrame(frame)
+    }
+    setup(0)
+    titleScreen()
+    requestAnimationFrame(frame)
+  </script>
+</html>

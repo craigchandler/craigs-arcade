@@ -27,5 +27,12 @@
     "category": "Arcade",
     "players": 1,
     "cover": "cover.webp"
+  },
+  {
+    "id": "last-light",
+    "title": "Last Light",
+    "category": "Strategy",
+    "players": 1,
+    "cover": "cover.webp"
   }
 ]
