@@ -43,13 +43,14 @@ function changeFilter(value) {
 
 function addCard(game) {
   const card = byId('card').content.firstElementChild.cloneNode(true);
-  const {id, title, players, category, cover} = game;
+  const {id, title, minPlayers, players, category, cover} = game;
   const url = './' + id + '/';
   const launch = card.querySelector('.launch');
   launch.href = url;
   card.querySelector('h2').textContent = title;
   card.querySelector('.category').textContent = category;
-  card.querySelector('.players').textContent = players + (players === 1 ? ' player' : ' players');
+  const count = minPlayers ? minPlayers + '–' + players : players;
+  card.querySelector('.players').textContent = count + (players === 1 ? ' player' : ' players');
   card.querySelector('.meta use').setAttribute('href', players === 1 ? '#solo' : '#group');
   const art = card.querySelector('img');
   function placeholder() {
