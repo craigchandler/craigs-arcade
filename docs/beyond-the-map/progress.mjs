@@ -1,4 +1,4 @@
-import { biomes, monsters, upgrades, training, loot, blessings } from './data.mjs';
+import { biomes, monsters, upgrades, training, loot, blessings, sealBonus, campLoot, gemGrade, gemSectors } from './data.mjs';
 
 import {guardians,paths,technique,buildings,cargo,feats} from './atlas.mjs';
 
@@ -47,8 +47,11 @@ export function profile(data) {
   const research = records(data?.research,Object.keys(monsters),3);
   const branches = records(data?.branches,Object.keys(paths),3);
   const path=Object.hasOwn(paths,data?.path) && branches[data.path] ? data.path : '';
+  const harvest = gemSectors.map((_,i) => validInt(data?.harvest?.[i],campLoot.grades.at(-1).after));
+  const paidSeeds = Array.isArray(data?.paidSeeds) ?
+    [...new Set(data.paidSeeds.filter(n => Number.isInteger(n) && n >= 0 && n < 1000000))] : [];
   const stats=records(data?.stats,['hauls','counters','bosses']);
-  return { version:3, medals:validList(data?.medals,Object.keys(feats)), branches,path,research,stats,contracts:validInt(data?.contracts), levels, known, owned, loadout, practice, bank: validInt(data?.bank), trips: validInt(data?.trips),
+  return { version:3, harvest, paidSeeds, medals:validList(data?.medals,Object.keys(feats)), branches,path,research,stats,contracts:validInt(data?.contracts), levels, known, owned, loadout, practice, bank: validInt(data?.bank), trips: validInt(data?.trips),
     best: validInt(data?.best), muted: data?.muted === true };
 }
 
@@ -120,13 +123,19 @@ function premium(r,base) {
   }
 }
 
+export function packValue(r,index) {
+  return r.sources[index]?.worth ?? loot[r.bag[index]].value;
+}
+
 export function appraisal(r) {
-  const base = r.bag.reduce((sum,id) => sum + loot[id].value,r.pressed);
+  const base = r.bag.reduce((sum,id,i) => sum + packValue(r,i),r.pressed);
   const moon = r.weather==='moon' ? Math.floor(base*0.25) : 0;
+  const delivery = r.bag.some(id => loot[id].seal) ? sealBonus : 0;
   const contract = r.contract.done(r) ? r.contract.coins : 0;
   const gold = Math.min(blessings.luck.cap,Math.floor(base*perk(r,'luck','bonus')));
   const bonus = premium(r,base);
-  return { base, gold, bonus, moon, contract, total:base+gold+bonus+moon+contract, rescued:Math.floor((base+gold)*recovery(r)) };
+  return { base, gold, bonus, moon, contract, delivery, total:base+gold+bonus+moon+contract+delivery,
+    rescued:Math.floor((base+gold)*recovery(r)) };
 }
 export const value = r => appraisal(r).total;
 
@@ -134,7 +143,7 @@ export function settle(r, save) {
   if (!r.outcome || r.settled) return;
   r.settled = true;
   const safe = r.outcome === 'home';
-  const {total,rescued,bonus,gold,moon,contract} = appraisal(r);
+  const {total,rescued,bonus,gold,moon,contract,delivery} = appraisal(r);
   const amount = safe ? total : rescued;
   const entries = new Set(r.finds);
   if (safe) for (const id of r.bag) if (loot[id].relic) entries.add(id);
@@ -142,7 +151,18 @@ export function settle(r, save) {
   const unlocked = Object.keys(training).filter(id => fresh.includes(training[id].requires));
   save.known.push(...fresh);
   save.bank += amount;
-  if (safe) save.best = Math.max(save.best,amount);
+  const thinning = [];
+  if (safe) {
+    save.best = Math.max(save.best,amount);
+    const before = save.harvest.map(n => gemGrade(n));
+    for (const item of [...r.sources,...r.pressedSources]) {
+      if (item.sector === undefined) continue;
+      save.harvest[item.sector] = Math.min(campLoot.grades.at(-1).after,save.harvest[item.sector]+1);
+    }
+    save.harvest.forEach((n,i) => {
+      if (gemGrade(n) !== before[i]) thinning.push(i);
+    });
+  }
   const promoted = [];
   if (safe && cargo(r) >= practiceItems) {
     for (const id of Object.values(r.loadout)) {
@@ -153,12 +173,16 @@ export function settle(r, save) {
   save.stats.counters+=r.counters;
   save.stats.bosses+=r.defeated.length;
   for (const id of r.studied) save.research[id]=Math.min(3,save.research[id]+1);
-  if (safe && contract) save.contracts++;
+  if (safe && contract) {
+    save.contracts++;
+    if (!save.paidSeeds.includes(r.seed)) save.paidSeeds.push(r.seed);
+  }
   if (safe && cargo(r)>=6) save.stats.hauls++;
   const built=buildings.filter(b=>b.ready(save) && !r.base.has(b.building)).map(b=>b.building);
   const medals = safe && r.known.has('star') ?
     Object.keys(feats).filter(k=>!save.medals.includes(k) && feats[k].done(r)) : [];
   save.medals.push(...medals);
   save.trips++;
-  return { safe, promoted, built, medals, moon:safe ? moon : 0, contract:safe ? contract : 0, amount, fresh, unlocked, bonus:safe ? bonus : 0, gold:safe ? gold : 0 };
+  return { safe, thinning, promoted, built, medals, moon:safe ? moon : 0, contract:safe ? contract : 0,
+    delivery:safe ? delivery : 0, amount, fresh, unlocked, bonus:safe ? bonus : 0, gold:safe ? gold : 0 };
 }

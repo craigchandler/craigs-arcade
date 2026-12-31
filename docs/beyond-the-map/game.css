@@ -115,6 +115,15 @@ section button i{width:20px}
 #chart{height:min(50dvh,430px);max-width:56%;object-fit:contain;background:#142538;border:2px solid #536779}
 .chartrow{display:flex;gap:16px;align-items:center}
 .chartrow p{font-size:14px}
+.survey{width:100%;font-size:14px;text-align:center;border-spacing:3px;margin:14px 0 6px}
+.survey caption{font-size:16px;text-align:left;color:var(--gold);margin-bottom:4px}
+.survey th:first-child{text-align:left}
+.survey td{background:#21443a;color:#b9f5a1;padding:5px 2px;border-radius:5px}
+.survey [data-yield="75"]{background:#464329;color:#ffe89c}
+.survey [data-yield="50"]{background:#513729;color:#ffbf82}
+.survey [data-yield="25"]{background:#492e35;color:#ffaca0}
+.survey .absent{background:#15263b;color:#a4b8cb}
+@media(max-width:365px){.survey{font-size:12px;border-spacing:2px}}
 footer{display:flex;justify-content:center;padding:0 0 8px}
 footer a{padding:10px;color:#cee1e6}
 @media(max-width:860px),(max-height:540px){

@@ -20,12 +20,32 @@ export const biomes = [
 // Distance from the tent in metres. Beyond the last band use normal biome loot.
 export const campLoot = {
   eventDistance: 40,
+  // Prices are fixed on departure. Only ordinary gems banked from that
+  // sector count towards the next reduction.
+  directions: ['North','East','South','West'],
+  grades: [
+    {after:0,  name:'Fresh', rate:1},
+    {after:6, name:'Thinning', rate:0.75},
+    {after:12, name:'Sparse', rate:0.5},
+    {after:18, name:'Picked over', rate:0.25}
+  ],
   bands: [
     { until: 24, amber: 0.82, ore: 0.18 },
     { until: 40, amber: 0.65, ore: 0.30 },
     { until: 56, amber: 0.45, ore: 0.35 }
   ]
 };
+
+export const gemSectors = campLoot.bands.flatMap((band,ring) =>
+  campLoot.directions.map(direction => ({ring, direction, label:direction+' · '+ringLabel(ring)})));
+
+export function gemGrade(count=0) {
+  return campLoot.grades.findLast(grade => count >= grade.after);
+}
+export function ringLabel(index) {
+  const from = campLoot.bands[index-1]?.until || 0;
+  return from + '–' + (campLoot.bands[index].until-1) + ' m';
+}
 
 export const hazards = {
   briar: { snare: 0.52, damage: 1 },
@@ -72,6 +92,7 @@ export const monsters = {
     note: 'It guards a clearing with three bolts. Slip between them or use cover.' }
 };
 
+export const sealBonus = 15; // Once per safe return with one or more seals.
 export const loot = {
   gold: {name:'Sun gold',value:21,colour:'#ffca32',mineral:true},
   light: {name:'Ghost light',value:23,colour:'#c6fff9',mineral:true},
@@ -98,13 +119,17 @@ export const loot = {
   shrine: { name: 'Waystone', effect: 'blessing' }
 };
 
-// A full starter bag of amber funds one rank. Two short retreats can
-// also fund one, even after the tutorial gems turn into trail sparks.
+// Price the first three ranks at one, two and three good local hauls.
+// The canteen has twice as many ranks, so give it smaller increments later.
+function rankPrices(first, ranks, increment) {
+  return Array.from({length:ranks}, (_,i) =>
+    i < 3 ? first*(i+1) : first*3 + increment*(i-2));
+}
 export const upgrades = {
-  boots: { name: 'Trail boots', speed: 0.02, costs: [40,48,58,70,84,100,117,136,157,180] },
-  flask: { name: 'Canteen', seconds: 5, costs: [38,44,50,56,62,69,76,83,90,97,104,112,121,130,139,148,157,166,175,184] },
-  glove: { name: 'Magnet', reach: 0.1, costs: [34,40,47,55,64,75,88,103,120,140] },
-  pack: { name: 'Rucksack', slots: 1, costs: [36,42,49,57,66,77,90,105,122,140] },
+  boots: { name: 'Trail boots', speed: 0.02, costs: rankPrices(40,10,30) },
+  flask: { name: 'Canteen', seconds: 5, costs: rankPrices(38,20,16) },
+  glove: { name: 'Magnet', reach: 0.1, costs: rankPrices(34,10,30) },
+  pack: { name: 'Rucksack', slots: 1, costs: rankPrices(36,10,30) },
   blade: { name: 'Machete', effect: 'Cut through vine gates into hidden groves', costs: [48], gate: 'vines', treasure: 'moon' },
   rope: { name: 'Climbing rope', effect: 'Cross broken spans to reach cliff vaults', costs: [92], gate: 'gap', treasure: 'pearl' }
 };

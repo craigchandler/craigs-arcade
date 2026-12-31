@@ -1,7 +1,7 @@
-import { equip, requirement, readSave, skill, masteryGoals, practiceItems, startingTime, packSize, pickupReach, maxHealth, recovery, appraisal, tradeProgress } from './progress.mjs';
-import { biomes, monsters, upgrades, training, disciplines, loot, blessings } from './data.mjs';
+import { equip, requirement, readSave, skill, masteryGoals, practiceItems, startingTime, packSize, pickupReach, maxHealth, recovery, appraisal, packValue, tradeProgress } from './progress.mjs';
+import { biomes, monsters, upgrades, training, disciplines, loot, blessings, sealBonus, gemSectors, gemGrade } from './data.mjs';
 import { skies, suggestedSeed, contractFor, guardians, paths, feats, patterns, learn, specialise } from './atlas.mjs';
-import { paintCards, placard, briefing, fieldNotes, branches } from './almanac.mjs';
+import { paintCards, placard, briefing, fieldNotes, branches, gemSurvey } from './almanac.mjs';
 import { summit, distance } from './world.mjs';
 import { decideRelic, STEP, dashLimit, profile, purchase, settle, step, createRun, value, capacity, choose, cooldown, speed, homeRoute, journalKeys } from './simulation.mjs';
 import { renderer, drawMap } from './render.mjs';
@@ -213,7 +213,7 @@ function show(name) {
   if (name === 'pause') {
     html = button('resume','Resume','gold') +
       '<p>' + goal() + '</p><p>Drag or use WASD or arrows to move. Dash with Space or the dash button. Dash through enemies to stun them. Counter just before a strike to dash again instantly.</p>' +
-      '<p>The gold arrow points towards a seal. Each seal gives 8s. Walk over gems and waystones. Tap Home for the route back. Follow the dotted trail home to bank loot before supplies or hearts run out.</p>' +
+      '<p>The gold arrow points towards a seal. Each seal gives 8s. Bring one or more home for a ' + sealBonus + '-coin bonus. Walk over gems and waystones. Tap Home for the route back. Follow the dotted trail home to bank loot before supplies or hearts run out.</p>' +
       '<small>Seed ' + run.seed + ' · Expedition ' + (save.trips+1) + ' · Best haul ' + save.best + '</small>' +
       button('brief',skies[run.weather].name+' · '+run.contract.name)+
       button('sound','Sound ' + (save.muted ? 'off' : 'on')) +
@@ -231,7 +231,7 @@ function show(name) {
       button('confirm-reset',storageOK ? 'Erase progress and start again' : 'Restart this session','panel reset');
   }
   if (name === 'seed') {
-    html = '<p>Replay a world with the same terrain, treasures and monsters.</p>' +
+    html = '<p>Replay a world with the same terrain, treasures and monsters. Once you complete its contract, replays offer a relic hunt.</p>' +
       '<form id="seedForm"><label for="seed">World seed</label><div class="row"><input required id="seed" type="number" inputmode="numeric" min="0" max="999999" step="1" value="' + run.seed +
       '"><button class="gold">Load</button></div></form>' + button('random','Random world');
   }
@@ -245,14 +245,17 @@ function show(name) {
     html = row('Bank', 'Permanent coins', money(save.bank)) +
       row('Pack ' + run.bag.length + '/' + capacity(run), 'Better finds automatically replace cheaper ones.',money(bill.base));
     if (run.pressed) html+=row('Pressed jewels','Included in pack value',money(run.pressed));
+    if (bill.delivery) html+=row('Seal delivery','Once per safe return','+' + bill.delivery);
     if (bill.moon) html+=row('Blood moon','Safe return bonus','+'+bill.moon);
     html+=row(run.contract.name,run.contract.goal+' and return safely.',bill.contract?'+'+bill.contract:'');
     if (bill.gold) html += row('Gilded touch','Waystone bonus','+' + bill.gold);
     if (bill.bonus) html += row(training[run.loadout.trade].name,'Safe return bonus','+' + bill.bonus);
-    html += row('Safe return','Rescue would recover ' + bill.rescued + ' coins',money(bill.total));
+    html += row('Safe return','Rescue would recover ' + bill.rescued + (bill.rescued===1 ? ' coin' : ' coins'),money(bill.total));
     for (const id of new Set(run.bag)) {
       const n = run.bag.filter(k => k === id).length;
-      html += row(loot[id].name + ' × ' + n,loot[id].relic ? 'Relic' : 'Resource',money(loot[id].value*n));
+      const total = run.bag.reduce((sum,k,i) => sum + (k===id ? packValue(run,i) : 0),0);
+      const note = total < loot[id].value*n ? 'Includes smaller gems' : loot[id].relic ? 'Relic' : 'Resource';
+      html += row(loot[id].name + ' × ' + n,note,money(total));
     }
     html += loadoutDetails();
     for (const id of run.perks) html += row(blessings[id].name, blessings[id].effect);
@@ -265,7 +268,7 @@ function show(name) {
     html+=fieldNotes(run,save,known,row);
     for (const [id,info] of Object.entries(loot)) {
       const note = info.refresh ? '1 coin and a dash charge near camp after your first trip' : info.effect === 'restore' ? '+1 heart and ' + info.seconds + ' seconds' : info.effect === 'blessing' ?
-        'Grants a blessing for one expedition' : (info.relic ? 'Relic' : 'Resource') + ' · ' + info.value + ' coins' + (info.seal ? ' · +' + info.seconds + 's' : '');
+        'Grants a blessing for one expedition' : (info.relic ? 'Relic' : 'Resource') + ' · ' + info.value + ' coins' + (['amber','ore','jade'].includes(id) ? ' at full value' : '') + (info.seal ? ' · +' + info.seconds + 's' : '');
       const clue = { bell:'Haunted cache in Fernwood',lyre:'Haunted cache in Mirewater',horn:'Haunted cache in Cinder Ridge',
         star:'Defeat the Astronomer in the Observatory',antler:'Defeat the Briar King',conch:'Defeat Tideclaw',
         plume:'Defeat Pyrelark',light:'Visit a distant waystone in fog',gold:'Counter a gold-crested foe',crown:'Walk through sparkling leaves', moon:'Cut vines with the machete', pearl:'Cross a broken span with rope' };
@@ -283,7 +286,8 @@ function show(name) {
       ['leaf','tide','sun',...(run.levels.summit?['star']:[]),...(save.known.includes('leaf')?['bell','lyre','horn']:[])]
         .filter(id=>!run.bag.includes(id) && !run.items.some(it=>it.kind===id && it.declined))
         .map(id=>'<button class="panel" data-pin="'+id+'" aria-pressed="'+(pin===id)+'">'+loot[id].name+'</button>').join('')+
-      '</div><small>Seed ' + run.seed + (run.active ? ' · About ' + estimate() + 's to walk home' : '') + '</small>';
+      '</div><small>Seed ' + run.seed + (run.active ? ' · About ' + estimate() + 's to walk home' : '') + '</small>' +
+      gemSurvey(run,save);
   }
   if (name === 'choice') {
     html = '<p>The waystone grants one gift for this expedition.</p>';
@@ -291,6 +295,7 @@ function show(name) {
   }
   if (name === 'end') {
     const job = contractFor(result.nextSeed,save);
+    const replay = contractFor(run.seed,save);
     const reason = { supplies:'Out of supplies', rescue:'Rescue requested', briar:'Caught in briars', vent:'Caught in an eruption' };
     if (!result.safe) html = '<p>' + (reason[run.outcome] || 'Caught by ' + (monsters[run.outcome] || guardians[run.outcome]).name) + '. You kept ' + recoveryText() + ' and your notes.</p>';
     const relics = run.bag.filter(id => loot[id].relic).map(id => loot[id].name);
@@ -298,7 +303,10 @@ function show(name) {
     if (result.medals.length) html+=row('Trial complete',result.medals.map(id=>feats[id].name).join(' · '));
     html += row(result.safe ? 'Banked' : 'Recovered','Bank now holds ' + save.bank + ' coins',money(result.amount)) +
       (result.contract ? row(run.contract.name,'Contract complete','+'+result.contract) : '') +
+      (result.delivery ? row('Seal delivery','Included in the banked haul','+'+result.delivery) : '') +
       (result.moon ? row('Blood moon','Safe return bonus','+'+result.moon) : '') +
+      (result.thinning.length ? row('Smaller gems next trip',result.thinning.map(i =>
+        gemSectors[i].label + ' · ' + gemGrade(save.harvest[i]).rate*100 + '% value').join('<br>')) : '') +
       (result.built.length ? row('Base expanded',result.built.join(' · ')) : '') +
       (result.bonus ? row(training[run.loadout.trade].name,'Included in the banked haul','+' + result.bonus) : '') +
       (result.gold ? row('Gilded touch','Included in the banked haul','+' + result.gold) : '') +
@@ -308,7 +316,7 @@ function show(name) {
       '<p>' + goal() + '</p><small>Seed ' + run.seed + ' · ' + clock(run.time) + ' in the field</small>' +
       button('upgrade',upgradeLabel(),'gold') +
       button('random','<div>New expedition<small>' + job.goal + ' · +' + job.coins + ' coins</small></div>','pale') +
-      button('again','Replay this seed');
+      button('again',replay.replay ? '<div>Replay this seed<small>' + replay.name + ' · +' + replay.coins + ' coins</small></div>' : 'Replay this seed');
   }
   if (run.active && !run.outcome && name !== 'choice' && name!=='cursed') html += '<small>Leaving for the arcade ends this trip. Bank your loot at camp first.</small>';
   if (!storageOK && name !== 'reset') html += '<p>Storage unavailable. Progress will last until this page closes.</p>';
@@ -576,7 +584,7 @@ function frame(ms) {
       sound(e.type);
       if (e.type === 'loot') {
         const info = loot[e.kind];
-        const text = e.text || info.name + (info.value ? ' +' + info.value : '');
+        const text = e.text || (e.worth ? 'Small ' + info.name.toLowerCase() : info.name) + (info.value ? ' +' + (e.worth ?? info.value) : '');
         fx.push({...e,text,born:time});
       }
       if (['bonus','snap'].includes(e.type)) fx.push({...e,born:time});

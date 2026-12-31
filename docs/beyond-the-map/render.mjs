@@ -416,6 +416,11 @@ export function renderer(canvas) {
       if (info.relic && !info.seal && !r.seen[index(item.x,item.y)]) continue;
       const bob = Math.round(Math.sin(time*3+item.x)*1.7);
       oval(c,x,y+3,7,2,'#17372d66');
+      if (item.worth) {
+        const size = Math.round(6 + 5*item.worth/info.value);
+        c.drawImage(art,x-Math.floor(size/2),y-size+2+bob,size,size);
+        continue;
+      }
       if (item.kind !== 'fruit') glow(c,x,y-4,info.relic ? 24 : 15,info.relic ? '#ffef4fdd':'#fff688ad');
       c.drawImage(art,x-Math.floor(art.width/2),y-art.height+2+bob);
       if (Math.sin(time*4+item.x)>0) spark(c,x+6,y-13+bob,'#fffad7');

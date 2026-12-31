@@ -1,12 +1,22 @@
 import assert from 'node:assert/strict';
-import { decideRelic, capacity, createRun, profile, step, settle, choose } from '../docs/beyond-the-map/simulation.mjs';
+import { decideRelic, capacity, createRun, profile, step as simulate, STEP, settle, choose } from '../docs/beyond-the-map/simulation.mjs';
 import { maxHealth } from '../docs/beyond-the-map/progress.mjs';
-import { guardians } from '../docs/beyond-the-map/atlas.mjs';
-import { loot } from '../docs/beyond-the-map/data.mjs';
+import { guardians, cargo } from '../docs/beyond-the-map/atlas.mjs';
+import { loot, campLoot } from '../docs/beyond-the-map/data.mjs';
 import { W, H, camp, index, distance, open, DANGER } from '../docs/beyond-the-map/world.mjs';
 
 const at = p => index(p.x, p.y);
 const neighbours = i => [i+1, i-1, i-W, i+W];
+
+// Count actual movement from the tent, including the free steps before the
+// supplies clock starts. Ignore modal pauses and inputs after settlement.
+function step(r,input) {
+  if (r.outcome || r.choice || r.offer) return;
+  simulate(r,input);
+  r.elapsed += STEP;
+  r.furthest = Math.max(r.furthest,distance(r.player,camp));
+}
+
 function walk(r, steps, x, y) {
   for (let i = 0; i < steps; i++) step(r,{x,y});
 }
@@ -94,6 +104,31 @@ function battle(r,b) {
   }
 }
 
+function gems(r) {
+  return r.items.filter(it => {
+    const def = loot[it.kind];
+    return !it.taken && def.value && !def.refresh && !def.relic;
+  });
+}
+
+// Count actual treasures, so the pilot never turns back just because it
+// picked up the four one-coin trail sparks. Incidental pickups still pay.
+export function gather(count, push=false) {
+  return (r,go) => {
+    if (push) {
+      const outer = gems(r).filter(it => distance(it,camp)>=32);
+      assert.ok(outer.length, 'No outer gems on seed ' + r.seed);
+      go(outer);
+    }
+    while (!r.outcome && cargo(r)<count) {
+      const items = gems(r).filter(it => push || distance(it,camp)<campLoot.bands[0].until);
+      if (!items.length) break;
+      go(items);
+      assert.ok(r.outcome || items.some(it => it.taken), 'No pickup on seed ' + r.seed);
+    }
+  };
+}
+
 export function expedition(seed,levels,careful,goals,loadout = {}) {
   const owned = Object.values(loadout);
   const save = profile({levels,loadout,owned,practice:Object.fromEntries(owned.map(id => [id,5])),trips:Object.keys(levels).length ? 1 : 0});
@@ -102,9 +137,13 @@ export function expedition(seed,levels,careful,goals,loadout = {}) {
 
 export function playTrip(save,seed,goals,careful = true) {
   const r = createRun(seed,save);
-  // A number specifies the pack count to turn back at. Arrays specify destinations.
+  r.elapsed = r.furthest = 0;
+  // Custom routes and fixed destinations share the same movement, foraging
+  // and return logic. A number tells the pilot when to stop filling its pack.
   const target = goals === 'full' ? capacity(r) : goals === 'short' ? 6 : goals;
-  if (Number.isInteger(target)) {
+  if (typeof goals === 'function') {
+    goals(r,items => follow(r,items,careful,careful));
+  } else if (Number.isInteger(target)) {
     assert.ok(target > 0 && target <= capacity(r));
     while (!r.outcome && r.bag.length < target) {
       const items = r.items.filter(it => !it.taken && !loot[it.kind].curse && loot[it.kind].value);
@@ -120,7 +159,7 @@ export function playTrip(save,seed,goals,careful = true) {
     if (target && !target.taken) follow(r,target,careful,careful);
     if (r.offer) decideRelic(r,r.offer===target);
   }
-  if (!r.outcome) follow(r,camp,careful,careful && Array.isArray(goals));
+  if (!r.outcome) follow(r,camp,careful,careful && !Number.isInteger(target));
   const result = settle(r,save);
   return { r, save, result };
 }

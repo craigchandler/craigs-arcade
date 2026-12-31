@@ -1,7 +1,7 @@
 import { biomes, hazards, monsters, upgrades, blessings, loot } from './data.mjs';
 import { generate, W, H, camp, region, open, index, distance, randomSource, DANGER, gates, SECRET, BACKTRACK, FLOOD, BRIDGE, SKY_GATE, gateHint } from './world.mjs';
 
-import { startingTime, pickupReach, skill, maxHealth, trained, perk, capacity } from './progress.mjs';
+import { startingTime, pickupReach, packValue, skill, maxHealth, trained, perk, capacity } from './progress.mjs';
 export { MAX_HP, journalKeys, profile, purchase, capacity, value, settle } from './progress.mjs';
 
 import { buildings, technique, contractFor, completeAtlas, patterns } from './atlas.mjs';
@@ -21,14 +21,14 @@ export function createRun(seed, save) {
     base,path,rank,medals:[...save.medals],contract:contractFor(seed,save),visits:new Set(),studied:new Set(),defeated:[],
     pressed:0,fused:0,hits:0,tags:0,berries:0,offer:null,lure:null,lureReady:0,emergency:false,lastStand:false,
     passages:new Set(),
-    ...generate(seed,!save.trips,levels.summit), seed, levels, loadout, skills, fields: [], seen: new Uint8Array(W * H), shots: [], events: [],
+    ...generate(seed,!save.trips,levels.summit,save.harvest), seed, levels, loadout, skills, fields: [], seen: new Uint8Array(W * H), shots: [], events: [],
     player: { ...camp, dx: 0, dy: 1, health: maxHealth({loadout}), dash: 0, cooldown: 0, immune: 0,
       blocks: (skills[loadout.guard]?.blocks || 0)+Number(base.has('Totem')),
       charges: (loadout.travel === 'reserve' ? 2 : 1)+Number(base.has('Orrery')), rush: 0 },
     tracks: new Uint8Array(W * H), cleared: new Set(), gems: new Set(), counters: 0, bounty: 0,
     traps: 0, kit: 'empty', foraged: 0, returning: false, crossed: new Set(), refunds: 0,
     supplies, start: supplies, time: 0, tangled: 0, active: false, outcome: '', zone: 0,
-    bag: [], finds: [], perks: [], choice: null, lastTile: -1, hint: '', hintTime: 0,
+    bag: [], sources: [], pressedSources: [], finds: [], perks: [], choice: null, lastTile: -1, hint: '', hintTime: 0,
     first: !save.trips, known: new Set(save.known), gate: '', full: false
   };
   if (base.has('Watchtower') || technique(run,'explorer')) {
@@ -388,6 +388,13 @@ export function decideRelic(r,accept) {
   tell(r,'A wraith is tracking you · dash through it');
 }
 
+// Preserve each pickup's sector and price alongside the type used by skills,
+// contracts and the journal. Replaced gems never deplete a sector.
+function removePickup(r,index) {
+  r.bag.splice(index,1);
+  return r.sources.splice(index,1)[0];
+}
+
 function take(r, item) {
   const {kind} = item, info = loot[kind];
   if (info.curse && !item.accepted) {
@@ -419,17 +426,24 @@ function take(r, item) {
       }
     }
     if (r.bag.length >= capacity(r)) {
-      const score = id => loot[id].seal || loot[id].trophy ? Infinity : loot[id].value;
-      const worst = r.bag.reduce((a, b) => score(a) <= score(b) ? a : b);
-      if (score(worst) >= score(kind)) return;
-      r.bag.splice(r.bag.indexOf(worst), 1);
+      const score = (id,price) => loot[id].seal || loot[id].trophy ? Infinity : loot[id].refresh ? 0 : price;
+      const rank = i => score(r.bag[i],packValue(r,i));
+      const worst = r.bag.reduce((low,id,i) => rank(i)<rank(low) ? i : low,0);
+      if (rank(worst) >= score(kind,item.worth ?? info.value)) return;
+      removePickup(r,worst);
     }
     r.bag.push(kind);
+    r.sources.push(item);
     if (technique(r,'hunter',3) && !info.refresh && !info.relic && r.bag.filter(k=>k===kind).length>=3) {
-      for (let i=0;i<3;i++) r.bag.splice(r.bag.indexOf(kind),1);
+      let pressed=5;
+      for (let i=0;i<3;i++) {
+        const slot = r.bag.indexOf(kind);
+        pressed += packValue(r,slot);
+        r.pressedSources.push(removePickup(r,slot));
+      }
       r.fused+=3;
-      r.pressed+=info.value*3+5;
-      item.text='Gem press · +'+(info.value*3+5);
+      r.pressed+=pressed;
+      item.text='Gem press · +'+pressed;
     }
     if (kind==='star') {
       restore(r,info.seconds);

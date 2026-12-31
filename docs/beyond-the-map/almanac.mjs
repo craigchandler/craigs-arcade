@@ -1,5 +1,5 @@
 import { feats, paths, fees, skies, guardians, buildings, books, studied } from './atlas.mjs';
-import { monsters, loot } from './data.mjs';
+import { monsters, loot, campLoot, gemGrade, ringLabel } from './data.mjs';
 import { monster, treasure } from './sprites.mjs';
 import { monarch, landscape } from './art.mjs';
 
@@ -15,15 +15,36 @@ export function placard(r) {
     '</b><small>'+r.contract.name+' · +'+r.contract.coins+'</small></span><span class="openArrow">›</span>';
 }
 
+export function gemSurvey(r,save) {
+  const sectors = new Set(r.items.map(it => it.sector));
+  const {directions,bands,grades} = campLoot;
+  const heading = directions.map(name => '<th scope="col" title="'+name+'">'+name[0]+'</th>').join('');
+  const rows = bands.map((band,i) => {
+    const cells = directions.map((name,j) => {
+      const index = i*directions.length+j;
+      if (!sectors.has(index)) return '<td class="absent">–</td>';
+      const grade = gemGrade(save.harvest[index]);
+      const pct = grade.rate*100;
+      return '<td data-yield="'+pct+'" title="'+name+' · '+grade.name+'">'+pct+'%</td>';
+    }).join('');
+    return '<tr><th scope="row">'+ringLabel(i)+'</th>'+cells+'</tr>';
+  }).join('');
+  return '<table class="survey"><caption>Gem values near camp</caption><thead><tr><th scope="col">Distance</th>'+
+    heading+'</tr></thead><tbody>'+rows+'</tbody></table>'+
+    '<small>Banking '+grades[1].after+' gems in one sector lowers its yield. A dash means no deposits here on this map. '+
+    'Gems from '+bands.at(-1).until+' m out always pay full value.</small>';
+}
+
 export function briefing(r,s,{button,row}) {
   const job=r.contract;
   let html='<div class="vista" data-art="sky"></div><p>'+skies[r.weather].note+'</p>'+
+    (job.replay ? '<small>Original contract paid. Hunt a relic on this route to earn another bonus.</small>' : '') +
     row(job.name,job.goal+' and return safely.'+(job.done(r)?' Ready to bank.':''),'+'+job.coins)+
     '<small>Seed '+r.seed+' · '+s.contracts+' completed contracts</small>';
   if (r.path) html+=row(paths[r.path].name+' · '+r.rank+'/3',paths[r.path].steps.slice(0,r.rank).map(step=>step[1]).join(' '));
   if (!r.active) html+=button('paths','Specialisations','gold');
   html+=button('resume',r.active?'Keep exploring':'Return to camp','pale');
-  html+='<h3>Expedition base</h3>';
+  html+=gemSurvey(r,s)+'<h3>Expedition base</h3>';
   for (const b of buildings) {
     html+=row(b.building,(b.ready(s)?'':b.goal+'. ')+b.effect,b.ready(s)?'Built':'');
   }

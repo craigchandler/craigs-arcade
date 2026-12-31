@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { training, blessings } from '../docs/beyond-the-map/data.mjs';
+import { training, blessings, upgrades } from '../docs/beyond-the-map/data.mjs';
 import { profile, readSave, skill, equip, purchase, journalKeys, capacity, appraisal, settle, requirement, maxHealth } from '../docs/beyond-the-map/progress.mjs';
 import { step, createRun, choose, STEP, speed, cooldown } from '../docs/beyond-the-map/simulation.mjs';
 import { camp, index, DANGER, PATH } from '../docs/beyond-the-map/world.mjs';
@@ -239,7 +239,8 @@ test('sale bonuses add independently, are capped, and rescue never pays trade pr
     assert.equal(bill.gold,blessings.luck.cap);
     if (trade==='gamble') assert.equal(bill.bonus,100);
     if (trade==='curator') assert.equal(bill.bonus,Math.floor((bill.base-20)*0.3));
-    assert.equal(bill.total,bill.base+bill.gold+bill.bonus);
+    assert.equal(bill.delivery,15);
+    assert.equal(bill.total,bill.base+bill.gold+bill.bonus+bill.delivery);
     r.outcome = 'supplies';
     const save = profile();
     const result = settle(r,save);
@@ -296,7 +297,8 @@ test('new waystone effects require their intended triggers', () => {
 });
 
 test('coins alone cannot skip the seal requirements on high gear ranks', () => {
-  const save = profile({bank:10000});
+  const budget = Object.values(upgrades).flatMap(def => def.costs).reduce((sum,n)=>sum+n,0);
+  const save = profile({bank:budget});
   for (const id of ['boots','pack','glove','flask']) {
     const half = id === 'flask' ? 10 : 5;
     save.known = [];

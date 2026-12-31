@@ -56,7 +56,13 @@ const tasks = [
   ['Night courier','Bank a cursed relic',45,r=>r.bag.some(k=>loot[k].curse)],
   ['Big game','Break a guardian’s armour',50,r=>r.defeated.length>0]
 ];
+// Keep replaying a favourite map worthwhile, but require a relic to
+// earn another contract payment once the original job has been paid.
+const relicHunt = {name:'Relic hunt', goal:'Bring back any relic', coins:18,
+  replay:true, done:r=>r.bag.some(k=>loot[k].relic)};
+
 export function contractFor(seed,s) {
+  if (s.paidSeeds.includes(seed)) return relicHunt;
   const count = completeAtlas(s) ? tasks.length : s.known.includes('leaf') ? 8 : 6;
   const [name,goal,coins,done] = tasks[(Math.floor(seed/6)+seed%6)%count];
   return {name,goal,coins,done};
@@ -65,8 +71,11 @@ export function contractFor(seed,s) {
 // Offer a change of weather and objective after each expedition. Keep
 // explicit seeds and replays untouched, even if the contract pool expands.
 export function suggestedSeed(seed,save,last) {
-  while (skyFor(seed) === last.weather || contractFor(seed,save).name === last.contract.name) {
-    seed = (seed+1)%1000000;
+  const paid = new Set(save.paidSeeds);
+  for (let i=0;i<1000000;i++) {
+    const candidate = (seed+i)%1000000;
+    if (!paid.has(candidate) && skyFor(candidate) !== last.weather &&
+        contractFor(candidate,save).name !== last.contract.name) return candidate;
   }
   return seed;
 }

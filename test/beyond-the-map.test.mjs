@@ -111,7 +111,8 @@ test('purchases affect subsequent expeditions and failure cannot erase banked pr
   step(r,idle);
   assert.equal(r.outcome,'supplies');
   const {amount} = settle(r,save);
-  assert.equal(amount,Math.floor(value(r)*0.35));
+  assert.equal(value(r),loot.amber.value+loot.leaf.value+15);
+  assert.equal(amount,Math.floor((loot.amber.value+loot.leaf.value)*0.35));
   assert.equal(save.bank,bank+amount);
   assert.ok(!save.known.includes('leaf'));
   assert.ok(save.known.includes('sun'));
@@ -211,9 +212,12 @@ test('a campaign funds new equipment and training from earned coins across reloa
     [3321,['leaf'],['rush']],
     [16,['leaf'],['boots','blade']],
     [17,['leaf'],['flask','boots','glove']],
-    [23,['leaf'],['flask','flask']],
-    [35,['leaf'],['flask','flask']],
-    [1482,['antler'],['flask','flask']],
+    [23,['leaf'],['flask']],
+    [35,['leaf'],['flask']],
+    [1482,['antler'],['flask']],
+    [29,['antler'],['flask']],
+    [11,['antler'],['flask']],
+    [41,['leaf'],['flask']],
     [31,['leaf','tide'],[]]
   ];
   for (const [seed,goals,plan] of trips) {

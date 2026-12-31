@@ -32,6 +32,10 @@ The illustrated panel at camp shows the forecast and the automatic contract for 
 
 Start with 45 seconds and 12 pack slots. A partial haul is worth banking. Berries restore one heart and four seconds. A seal restores eight seconds and opens blue return gates. Bring it home to record it. Near camp, look for amber and sky ore. Jade starts appearing at 24 m and becomes more common farther out. Look for deposits of sun gold and ghost lights from 40 m. The four starter gems by camp become one-coin dash sparks after the first trip. Leaving the page ends the current expedition.
 
+The map and the camp briefing show gem values in three rings around camp, at 0–23 m, 24–39 m and 40–55 m. Each ring has separate north, east, south and west sectors. Every six ordinary gems banked from one sector lower its yield by 25 percentage points, down to 25%. Values round to whole coins. Smaller gems still count towards contracts. Returning with pressed gems counts the original gems. Discarded or rescued gems leave the sector unchanged.
+
+Each new trip uses your character’s sector history across all seeds. Try another direction or push farther out for fresh deposits. Gems at 56 m or more, relics and event minerals retain full value. Safely bringing home one or more seals earns a 15-coin bonus once per expedition. After you finish a seed’s contract, replays of that seed offer an 18-coin relic hunt.
+
 At camp, choose **Pause → Reset character** to start again. Confirming erases this game’s progress in the current browser and keeps the sound setting. Other arcade saves are unaffected.
 
 Choose **Pause → Choose a seed** at camp to repeat a route. Terrain, weather, enemies and loot use the seed. Equipment, journal progress and the first-trip tutorial can affect what you see and what contracts are available.
@@ -47,7 +51,7 @@ Choose **Pause → Choose a seed** at camp to repeat a route. Terrain, weather, 
 
 ### Choose your equipment and skills
 
-Open **Upgrades** at camp. The first magnet, rucksack, canteen and boots cost 34, 36, 38 and 40 coins respectively. A 66-coin haul buys one of them with change for your next purchase. After a trip, **New expedition** offers a different contract and weather. You can shop before taking that offer or replay the previous seed instead.
+Open **Upgrades** at camp. The first magnet, rucksack, canteen and boots cost 34, 36, 38 and 40 coins respectively. The second rank costs twice the first and the third costs three times the first. Later ranks increase by 30 coins each, or 16 for the longer canteen track. For example, rank two boots cost 80 coins. Two 40-coin hauls or one big forest expedition can pay for them. After a trip, **New expedition** offers a different contract and weather. You can shop before taking that offer or replay the previous seed instead.
 
 Boots, magnet and rucksack each have ten ranks. The canteen has twenty. Bank one seal to pass the halfway point and a second distinct seal for the final fifth. The machete and climbing rope unlock optional vaults.
 
@@ -68,6 +72,8 @@ The game uses local ES modules. Edit `data.mjs` and `atlas.mjs` for definitions,
 - `node --test` checks connectivity, saves, movement, equipment gates, combat, techniques, trials and the finale.
 - `node playtest/balance.mjs` compares 15 objectives and builds over 36 seeds. The pilot knows the terrain and loot locations. It avoids hazards, dashes near enemies and takes short detours for berries on seal hunts. The direct route walks without dashing. Equipped skills in this comparison use their highest rank.
 - `node playtest/pacing.mjs` compares three purchase plans over eight trips each, turning back with eight items. It reports the time to the first purchase, upgrades bought and the longest stretch without a purchase.
+- `node playtest/profit.mjs starter` compares coins banked per minute on 72 matched seeds after the tutorial. It includes rescues, the walk out of camp and the journey back. The main rate assumes three seconds between trips. The other columns use zero and six seconds. Nearby routes target gems within 24 m. The farther route aims for a gem at least 32 m away, then collects towards the same six-treasure target. Both keep incidental loot and exclude trail sparks from their target.
+- For the income comparison, replace `starter` with `basic`, `early` or `mid` to test gear. Append `extended` for 288 seeds, `sessions` for six ten-minute sessions per route or `replays` to repeat favourable seeds ten times. Sessions and replays carry progress forward without buying upgrades.
 - `node playtest/campaign.mjs` plays 48 consecutive trips from an empty save, spends earned coins and reloads progression after each trip.
 
 Scripted trials help compare balance changes. They cannot measure human enjoyment, navigation in unfamiliar terrain or touch comfort on physical devices.

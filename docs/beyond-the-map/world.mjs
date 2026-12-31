@@ -1,4 +1,4 @@
-import { biomes, upgrades, campLoot, loot } from './data.mjs';
+import { biomes, upgrades, campLoot, gemGrade, gemSectors, loot } from './data.mjs';
 
 import { skyFor, guardians } from './atlas.mjs';
 
@@ -19,6 +19,17 @@ export const index = (x, y) => Math.round(y) * W + Math.round(x);
 export const region = y => Math.max(0,Math.min(biomes.length-1, Math.floor((camp.y + spacing/2 - y) / zoneHeight)));
 export const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
+// The four trails run down the middle of each quadrant. The diagonals
+// belong to the next quadrant clockwise. Distance uses the pickup position.
+export function gemSector(point) {
+  const metres = distance(point,camp);
+  const ring = campLoot.bands.findIndex(b => metres < b.until);
+  if (ring < 0) return -1;
+  const bearing = Math.atan2(point.x-camp.x,camp.y-point.y);
+  const quadrant = (Math.round(bearing/(Math.PI/2)) + 4)%4;
+  return ring*4 + quadrant;
+}
+
 export function randomSource(seed) {
   let n = seed >>> 0;
   return () => {
@@ -35,7 +46,7 @@ export function open(tile, levels) {
     (tile === SKY_GATE && !!levels.summit) || !!levels[gates[tile]];
 }
 
-export function generate(seed, tutorial = true, unlocked = false) {
+export function generate(seed, tutorial = true, unlocked = false, harvest = []) {
   const weather = skyFor(seed), rollEvent = randomSource(seed ^ 0x913df2);
   const bosses = [], shortcuts = [], flooded = [];
   const blocked = [];
@@ -272,10 +283,14 @@ export function generate(seed, tutorial = true, unlocked = false) {
     if (!value || relic) continue;
     const metres = distance(item,camp);
     if (mineral && metres >= campLoot.eventDistance) continue;
-    const band = campLoot.bands.find(b => metres < b.until);
-    if (!band) continue;
+    const sector = gemSector(item);
+    if (sector < 0) continue;
+    const band = campLoot.bands[gemSectors[sector].ring];
     const roll = rollGem();
     item.kind = roll < band.amber ? 'amber' : roll < band.amber + band.ore ? 'ore' : 'jade';
+    item.sector = sector;
+    const grade = gemGrade(harvest[sector]);
+    if (grade.rate < 1) item.worth = Math.max(1,Math.round(loot[item.kind].value*grade.rate));
   }
 
   // The observatory lies beyond all three regions. Its gate only opens
