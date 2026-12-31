@@ -4,7 +4,7 @@ import { elements, monsters, training } from '../docs/beyond-the-map/data.mjs';
 import { profile, readSave, purchase, equip, settle } from '../docs/beyond-the-map/progress.mjs';
 import { attackElement } from '../docs/beyond-the-map/atlas.mjs';
 import { createRun, step, STEP } from '../docs/beyond-the-map/simulation.mjs';
-import { DANGER, PATH, index } from '../docs/beyond-the-map/world.mjs';
+import { DANGER, PATH, WOOD, index } from '../docs/beyond-the-map/world.mjs';
 
 const idle={x:0,y:0};
 function arena(guard,practice=0) {
@@ -105,6 +105,47 @@ test('lightning blocks the first incoming bolt and dashing through bolts preserv
   for(let i=0;i<8;i++) step(other,idle);
   assert.ok(other.ward.ready);
   assert.equal(other.hits,0);
+});
+
+test('lightning strikes fast, stops at cover and leaves a window to get past',()=>{
+  for(const kind of ['urchin','idol']) {
+    const r=arena('stormWard');
+    const caster=cast(r,kind,5);
+    for(let tick=1;tick<15;tick++) step(r,idle);
+    assert.ok(!r.ward.ready,kind+' must hit within a quarter second at 5 m');
+    for(let tick=15;tick<25;tick++) step(r,idle);
+    assert.equal(r.shots.length,0);
+    assert.equal(caster.state,'rest');
+    assert.ok(caster.time>1.5);
+  }
+  const covered=arena('stormWard');
+  covered.ground[index(38,210)]=WOOD;
+  cast(covered,'idol',5);
+  for(let i=0;i<25;i++) step(covered,idle);
+  assert.ok(covered.ward.ready);
+});
+
+test('a sidestep during the warning avoids a full lightning volley',()=>{
+  const r=arena('stormWard');
+  const m={kind:'urchin',x:35,y:210,time:0,state:'idle'};
+  r.enemies=[m];
+  step(r,idle);
+  assert.equal(m.state,'aim');
+  for(let i=0;i<30;i++) step(r,{x:0,y:1});
+  for(let i=0;i<100;i++) step(r,idle);
+  assert.equal(m.state,'rest');
+  assert.equal(r.shots.length,0);
+  assert.equal(r.hits,0);
+});
+
+test('the Astronomer fires fast lightning while fire and ice volleys keep their pace',()=>{
+  for(const [kind,attack,speed] of [['oracle','orbit',20],['bird','fan',4],['crab','fan',4]]) {
+    const r=arena('stormWard');
+    r.bosses=[{kind,hp:2,state:'aim',time:STEP,attack,angle:0,x:35,y:210}];
+    for(let tick=0;tick<12;tick++) step(r,idle);
+    const s=r.shots.find(shot=>shot.dy===0);
+    assert.ok(Math.abs(s.x-35-12*STEP*speed)<1e-6);
+  }
 });
 
 test('vents and spore beds use the same protection as monster attacks',()=>{

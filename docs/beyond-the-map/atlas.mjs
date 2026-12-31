@@ -1,4 +1,4 @@
-import {sealQuests,loot,monsters,hazards} from './data.mjs';
+import {combat,elements,sealQuests,loot,monsters,hazards} from './data.mjs';
 
 export const skies = {
   clear: {name:'Clear skies', note:'Open trails and ordinary patrols. Look for the turquoise waystone.'},
@@ -26,7 +26,7 @@ export const patterns = {
   fan:{name:'Volley', range:8, time:1.08, rays:[-0.92,-0.46,0,0.46,0.92]},
   twin:{element:'frost', name:'Double wave', time:1.14, range:6.1, waveSpeed:4.4},
   rain:{element:'fire', name:'Firefall', time:1.15, radius:1.25, duration:1.2},
-  orbit:{element:'storm', range:8, name:'Starburst', time:1.22, rays:Array.from({length:10},(_,i) => i*Math.PI/5)}
+  orbit:{element:'storm', range:8, name:'Starburst', time:1.55, rays:Array.from({length:10},(_,i) => i*Math.PI/5)}
 };
 
 // Lingering fields retain the attack that created them even if the
@@ -34,6 +34,10 @@ export const patterns = {
 export function attackElement(source,attack) {
   return patterns[attack]?.element ?? guardians[source]?.element ??
     monsters[source]?.element ?? hazards[source]?.element;
+}
+
+export function boltSpeed(kind,attack) {
+  return elements[attackElement(kind,attack)]?.boltSpeed ?? combat.boltSpeed;
 }
 
 export const books = [

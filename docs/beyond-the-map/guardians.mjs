@@ -1,4 +1,4 @@
-import { guardians, patterns } from './atlas.mjs';
+import { boltSpeed, guardians, patterns } from './atlas.mjs';
 import { distance, open, index } from './world.mjs';
 import { combat, loot } from './data.mjs';
 
@@ -35,7 +35,7 @@ function strike(r,b) {
   }
   if (def.rays) for (const offset of def.rays) {
     const a=offset+b.angle;
-    r.shots.push({x:b.x,y:b.y,dx:Math.cos(a),dy:Math.sin(a),time:def.range/combat.boltSpeed,kind:b.kind,attack:b.attack});
+    r.shots.push({x:b.x,y:b.y,dx:Math.cos(a),dy:Math.sin(a),time:def.range/boltSpeed(b.kind,b.attack),kind:b.kind,attack:b.attack});
   }
   if (def.waveSpeed) for (const age of [0,-0.82]) {
     r.fields.push({x:b.x,y:b.y,age,radius:0,attack:b.attack,kind:b.kind});

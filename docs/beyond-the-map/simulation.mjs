@@ -4,7 +4,7 @@ import { generate, W, H, camp, dangerTier, region, open, index, distance, random
 import { startingTime, pickupReach, packValue, skill, maxHealth, trained, perk, capacity } from './progress.mjs';
 export { MAX_HP, journalKeys, profile, purchase, capacity, value, settle } from './progress.mjs';
 
-import { attackElement, buildings, technique, contractFor, completeAtlas, patterns } from './atlas.mjs';
+import { attackElement, boltSpeed, buildings, technique, contractFor, completeAtlas, patterns } from './atlas.mjs';
 import { updateGuardians } from './guardians.mjs';
 
 export const STEP = 1 / 60;
@@ -303,7 +303,7 @@ function updateMonster(r, m) {
     if (ai === 'guard') {
       for (const offset of def.rays) {
         const angle=m.angle+offset;
-        r.shots.push({ x: m.x, y: m.y, dx: Math.cos(angle), dy: Math.sin(angle), time: def.range/combat.boltSpeed, kind: m.kind });
+        r.shots.push({ x: m.x, y: m.y, dx: Math.cos(angle), dy: Math.sin(angle), time: def.range/boltSpeed(m.kind), kind: m.kind });
       }
       transition(m, 'rest', rest);
     } else if (ai === 'lob' || ai === 'wave') {
@@ -608,14 +608,16 @@ export function step(r, input) {
     return true;
   });
   const mirror = trained(r,'deflect');
-  const boltStep = combat.boltSpeed * STEP * (mirror ? r.skills.deflect.speed : 1);
+  const boltTime = STEP * (mirror ? r.skills.deflect.speed : 1);
   r.shots = r.shots.filter(s => {
     if (s.cleared || (mirror && p.dash && distance(s,p) <= r.skills.deflect.radius)) return false;
+    // Clamp the last tick to the marked range, including slowed bolts.
+    const boltStep = Math.min(s.time,boltTime) * boltSpeed(s.kind,s.attack);
     s.x += s.dx * boltStep;
     s.y += s.dy * boltStep;
-    s.time -= boltStep / combat.boltSpeed;
-    if (!clear(r, s.x, s.y, 0.1) || s.time < 0) return false;
-    if (distance(s, p) > combat.boltRadius) return true;
+    s.time -= boltTime;
+    if (!clear(r, s.x, s.y, 0.1)) return false;
+    if (distance(s, p) > combat.boltRadius) return s.time > 1e-9;
     hit(r,s.kind,1,s.attack);
     return false;
   });

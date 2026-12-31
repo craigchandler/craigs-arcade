@@ -79,11 +79,6 @@ function lane(c,a,r,w,ink,f) {
     c.moveTo(0,edge); c.lineTo(r*f,edge);
     rim(c,ink.colour,2.5);
   }
-  if(ink===elements.storm) {
-    c.beginPath();c.moveTo(0,0);
-    for(let i=1;i<=10;i++) c.lineTo(r*f*i/10,i%2?4:-4);
-    rim(c,ink.light,1.5);
-  }
   for(const delta of [-10,0]) {
     const u=r*(0.29+f*0.38)+delta;
     c.beginPath();
@@ -232,20 +227,53 @@ export function snap(c,f,x,y,age) {
   c.restore();
 }
 
+// Only the leading spark can hit. Draw the forked afterglow behind it,
+// never extending past the caster, even on the first frame.
+function lightning(c,s,ink,t) {
+  const def=s.attack?patterns[s.attack]:monsters[s.kind];
+  const tail=Math.min(68,Math.max(0,def.range-s.time*ink.boltSpeed)*T);
+  const phase=Math.floor(t*24)+s.dx*3+s.dy*5;
+  c.lineJoin='round';
+  c.beginPath();
+  c.moveTo(0,0);
+  for(let i=1;i<=8;i++) {
+    const u=-tail*i/8;
+    const v=(i%2?1:-1)*(4+Math.sin(phase+i*7)*2.8);
+    c.lineTo(u,v);
+    if(i===2 || i===5) {
+      c.lineTo(u-tail*0.12,v*2);
+      c.lineTo(u-tail*0.15,v*1.7);
+      c.lineTo(u-tail*0.28,v*2.6);
+      c.moveTo(u,v);
+    }
+  }
+  rim(c,'#5f2bdd8c',9);
+  rim(c,ink.colour,4.5);
+  rim(c,'#fffece',1.9);
+  glow(c,0,0,18,ink.light);
+  c.beginPath();
+  c.moveTo(9,0); c.lineTo(-10,-7); c.lineTo(-6,0); c.lineTo(-10,7);
+  c.closePath();
+  rim(c,'#6432bf',3);
+  c.fillStyle=ink.light;
+  c.fill();
+  glint(c,0,0,7,'#ffffff');
+}
+
 export function bolt(c,s,x,y,t) {
   const ink=palette(s);
   c.save();
   c.translate(x,y); c.rotate(Math.atan2(s.dy,s.dx));
-  glow(c,0,0,18,ink.colour);
-  c.beginPath();c.moveTo(1,0);
-  if(ink===elements.storm) {
-    for(let i=1;i<=6;i++) c.lineTo(-i*4,Math.sin(i*4+t*29)*5);
-  } else c.lineTo(-20,0);
-  rim(c,ink.colour+'bf',6);rim(c,ink.light,1.8);
-  c.rotate(0.66);
-  shadow(c,0,0,8,8,'#391945cd');
-  paint(c,'charms',12+ink.frame,0,0,22);
-  glint(c,3,-2,2.8,ink.light);
+  if(ink===elements.storm) lightning(c,s,ink,t);
+  else {
+    glow(c,0,0,18,ink.colour);
+    c.beginPath();c.moveTo(1,0);c.lineTo(-20,0);
+    rim(c,ink.colour+'bf',6);rim(c,ink.light,1.8);
+    c.rotate(0.66);
+    shadow(c,0,0,8,8,'#391945cd');
+    paint(c,'charms',12+ink.frame,0,0,22);
+    glint(c,3,-2,2.8,ink.light);
+  }
   c.restore();
 }
 

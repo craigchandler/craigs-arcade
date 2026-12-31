@@ -77,7 +77,7 @@ export function ringLabel(index) {
 export const elements = {
   fire: {name:'Fire', requires:'Cinder Ridge', colour:'#ff7135', light:'#ffec92', frame:0},
   frost: {name:'Frost', requires:'Frostpine', colour:'#3cc9ff', light:'#dcffff', frame:1},
-  storm: {name:'Lightning', requires:'Mirewater', colour:'#aa87ff', light:'#fff471', frame:2},
+  storm: {name:'Lightning', boltSpeed:20, requires:'Mirewater', colour:'#aa87ff', light:'#fff471', frame:2},
   venom: {name:'Venom', requires:'Duskwood', colour:'#91ed4d', light:'#eeff95', frame:3}
 };
 
@@ -96,10 +96,10 @@ export const monsters = {
   jackal: {name:'Trail jackal',behaviour:'pursue',sight:6.4,speed:3.1,windup:0.68,
     reach:2.7,range:3.8,rest:1.8,double:true,colour:'#ffb87f',
     note:'Bait its first leap, then sidestep when it turns for a second.'},
-  urchin: { element:'storm',name:'Bog urchin',behaviour:'guard',sight:5.4,speed:0,windup:1.1,
-    range:7.6,rays:Array.from({length:8},(_,i)=>i*Math.PI/4),rest:2.2,colour:'#ea99fe',
-    tip:'Stand between the bolts',
-    note:'Eight electric spines radiate outwards. Stand back to let gaps open.'},
+  urchin: { element:'storm',name:'Bog urchin',behaviour:'guard',sight:5.4,speed:0,windup:1.45,
+    range:7.6,rays:Array.from({length:8},(_,i)=>i*Math.PI/4),rest:3.8,colour:'#ea99fe',
+    tip:'Step between the marks before it fires',
+    note:'Eight bolts shoot out at once. Step between the marked lanes before it fires.'},
   gecko: { element:'fire',name:'Glass skink',behaviour:'lob',sight:6.5,speed:0,windup:0.92,
     range:1.18,lead:0,duration:3,rest:1.85,scatter:true,colour:'#f59347',
     tip:'Leave both fire marks',
@@ -128,8 +128,8 @@ export const monsters = {
     range: 6, waveSpeed: 4.2, rest: 2.05, colour: '#48c9ef',
     tip: 'Dash through the ring',
     note: 'An icy shockwave rolls out from its feet. Dash through the ring or hide behind cover.' },
-  idol: { element:'storm', name: 'Stone eye', behaviour: 'guard', rays:[0,-0.48,0.48], sight: 5.9, speed: 0, windup: 0.84,
-    range: 7.6, rest: 1.25, colour: '#ff9851',
+  idol: { element:'storm', name: 'Stone eye', behaviour: 'guard', rays:[0,-0.48,0.48], sight: 5.9, speed: 0, windup: 1.19,
+    range: 7.6, rest: 2.85, colour: '#ff9851',
     note: 'It guards a clearing with three lightning bolts. Slip between them or use cover.' }
 };
 
