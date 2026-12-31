@@ -112,9 +112,11 @@ section button.wide{width:100%;margin:7px 0;min-height:48px}
 section input{background:#0d2031;border:2px solid #536676;border-radius:8px;min-height:44px;min-width:0;padding:6px 8px;flex:1}
 section button small{color:inherit}
 section button i{width:20px}
-#chart{height:min(50dvh,430px);max-width:56%;object-fit:contain;background:#142538;border:2px solid #536779}
-.chartrow{display:flex;gap:16px;align-items:center}
-.chartrow p{font-size:14px}
+#chart{display:block;width:min(100%,48dvh,430px);aspect-ratio:1;height:auto;margin:auto;background:#101d30;border:2px solid #536779;border-radius:6px}
+.charthead{display:flex;justify-content:space-between;align-items:center;font-size:14px;margin-bottom:6px}
+.charthead button{min-width:94px;min-height:44px}
+.biome-key{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;font-size:clamp(12px,3.5vw,15px);margin:10px 0;text-align:center}
+@media(max-width:365px){.away #zone{font-size:13px;padding-inline:6px}}
 .survey{width:100%;font-size:14px;text-align:center;border-spacing:3px;margin:14px 0 6px}
 .survey caption{font-size:16px;text-align:left;color:var(--gold);margin-bottom:4px}
 .survey th:first-child{text-align:left}

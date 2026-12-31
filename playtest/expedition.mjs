@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { decideRelic, capacity, createRun, profile, step as simulate, STEP, settle, choose } from '../docs/beyond-the-map/simulation.mjs';
+import { nearby, decideRelic, capacity, createRun, profile, step as simulate, STEP, settle, choose } from '../docs/beyond-the-map/simulation.mjs';
 import { maxHealth } from '../docs/beyond-the-map/progress.mjs';
 import { guardians, cargo } from '../docs/beyond-the-map/atlas.mjs';
 import { loot, campLoot } from '../docs/beyond-the-map/data.mjs';
@@ -28,9 +28,15 @@ function path(r,dest,careful) {
   const gathering = Array.isArray(dest);
   const cost = new Float32Array(W*H).fill(Infinity), from = new Int32Array(W*H);
   const queue = [start];
+  // No route beyond the best known target can lower its cost. Avoid
+  // flooding the whole square on every step of a short collection run.
+  const targets = new Set(gathering ? dest.map(at) : [at(dest)]);
+  let best = Infinity;
   cost[start] = 0;
   for (let i=0; i<queue.length; i++) {
     const a = queue[i];
+    if (targets.has(a)) best = Math.min(best,cost[a]);
+    if (cost[a]>=best) continue;
     for (const n of neighbours(a)) {
       if (!open(r.ground[n],r.levels)) continue;
       const nearTent = gathering && r.active && Math.abs(n%W-camp.x)<2 && Math.abs(Math.floor(n/W)-camp.y)<2;
@@ -62,7 +68,7 @@ function follow(r,dest,careful,forage = false) {
     // On long trips take a short detour for visible berries when hurt.
     if (target.taken) return;
     if (forage && p.health < maxHealth(r) && ticks % 20 === 1) {
-      const berry = r.items.find(it => it.kind === 'fruit' && !it.taken && distance(it,p) < 3.5);
+      const berry = nearby(r).items.find(it => it.kind === 'fruit' && !it.taken && distance(it,p) < 3.5);
       if (berry && path(r,berry,true).route.length <= 5) {
         follow(r,berry,true);
         if (!r.outcome && !target.taken) follow(r,target,true,true);
@@ -75,7 +81,7 @@ function follow(r,dest,careful,forage = false) {
     const ahead = route[i+2];
     const straight = ahead && Math.hypot(ahead.x-p.x-2.8*x,ahead.y-p.y-2.8*y)<0.55;
     const dash = careful && straight && p.charges && !p.dash &&
-      r.enemies.some(m => Math.abs(m.y-p.y)<6 && distance(m,p)<(forage ? 3.25 : 5.8));
+      nearby(r).enemies.some(m => Math.abs(m.y-p.y)<6 && distance(m,p)<(forage ? 3.25 : 5.8));
     step(r,{x,y,dash});
     if (dash) {
       walk(r,13,x,y);

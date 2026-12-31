@@ -18,6 +18,9 @@ function lane(loadout = {},y = 210) {
   const practice = Object.fromEntries(owned.map(id => [id,5]));
   const r = createRun(42,profile({loadout,owned,practice,trips:1}));
   r.enemies = [];
+  r.bosses = [];
+  r.zones.fill(0);
+  r.zones.fill(1,index(29,130),index(60,130));
   r.items = [];
   Object.assign(r.player,{x:40,y});
   for (let x=29; x<60; x++) r.ground[index(x,y)] = PATH;
@@ -34,7 +37,7 @@ function bolt(r,offset=0) {
 
 test('old saves migrate, purchases honour discoveries and swaps never spend twice', () => {
   const save = readSave({levels:{boots:2,pack:1,flask:2,glove:1,blade:1},known:['tide'],trips:6,bank:300});
-  assert.deepEqual(save.levels,{boots:5,pack:2,flask:5,glove:2,blade:1,rope:0});
+  assert.deepEqual(save.levels,{boots:5,pack:2,flask:5,glove:2,blade:1,rope:0,infirmary:0});
   assert.deepEqual(readSave(JSON.parse(JSON.stringify(save))),save);
   assert.deepEqual(save.loadout,{});
   assert.ok(!purchase(save,'retrace'));

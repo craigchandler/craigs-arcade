@@ -1,3 +1,4 @@
+import { campHealing, maxHealth } from './progress.mjs';
 import { feats, paths, fees, skies, guardians, buildings, books, studied } from './atlas.mjs';
 import { monsters, loot, campLoot, gemGrade, ringLabel } from './data.mjs';
 import { monster, treasure } from './sprites.mjs';
@@ -41,6 +42,9 @@ export function briefing(r,s,{button,row}) {
     (job.replay ? '<small>Original contract paid. Hunt a relic on this route to earn another bonus.</small>' : '') +
     row(job.name,job.goal+' and return safely.'+(job.done(r)?' Ready to bank.':''),'+'+job.coins)+
     '<small>Seed '+r.seed+' · '+s.contracts+' completed contracts</small>';
+  const healing = campHealing(r.levels.infirmary);
+  html+=row('Camp rest','Each return restores '+healing+(healing===1?' heart':' hearts')+(healing<4?'. Upgrade the infirmary to heal more.':'.'),
+    r.player.health+'/'+maxHealth(r)+' ♥');
   if (r.path) html+=row(paths[r.path].name+' · '+r.rank+'/3',paths[r.path].steps.slice(0,r.rank).map(step=>step[1]).join(' '));
   if (!r.active) html+=button('paths','Specialisations','gold');
   html+=button('resume',r.active?'Keep exploring':'Return to camp','pale');

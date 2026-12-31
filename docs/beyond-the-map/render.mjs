@@ -1,22 +1,28 @@
-import { biomes, monsters, loot } from './data.mjs';
-import { W, H, index, region, randomSource, camp, WOOD, PATH, RIVER, BRIDGE, DANGER, VINES, GAP, SECRET, gates, FLOOD, BACKTRACK, SKY_GATE, summit } from './world.mjs';
-import { hazardAt } from './simulation.mjs';
+import { biomes, dangerBands, monsterStats, monsters, loot } from './data.mjs';
+import { W, H, index, region, randomSource, camp, WOOD, PATH, RIVER, BRIDGE, DANGER, VINES, GAP, SECRET, gates, FLOOD, BACKTRACK, SKY_GATE, distance } from './world.mjs';
+import { hazardAt, nearby } from './simulation.mjs';
 import { stamp, box, oval, tree, tent, signs, fire, monster, treasure, explorer } from './sprites.mjs';
 
 import { guardians, patterns, technique } from './atlas.mjs';
 import { monarch, wilds, atmosphere, campDetails } from './art.mjs';
 
 const T = 24, chunk = 8 * T;
-const theme = y => biomes[region(y)].theme;
+const theme = (r,x,y) => biomes[region(r,x,y)].theme;
 const grass = [
   ['#1d5746','#33804b','#539c49','#71b74b','#82c453','#98ce56','#b7db64'],
   ['#14344b','#17595b','#21746c','#29947a','#41a884','#5db78b','#7edfa4'],
-  ['#562944','#814345','#ad573d','#bf7346','#d98950','#e79b58','#f8b755']
+  ['#562944','#814345','#ad573d','#bf7346','#d98950','#e79b58','#f8b755'],
+  ['#1e3b65','#326087','#588cb2','#73a9cd','#95cbe8','#bce5f2','#e4faff'],
+  ['#665029','#978032','#b29431','#cfb03f','#e3c850','#f4dc70','#fff39e'],
+  ['#311e58','#54337e','#794b9f','#925bb0','#ad75cb','#c987de','#ecb0f4']
 ];
 const dirt = [
   ['#ba8049','#d89c55','#eeb86b','#f5cb7f'],
   ['#806662','#9b7b60','#be9c79','#d8b88a'],
-  ['#743b37','#984b37','#b95d40','#d9764e']
+  ['#743b37','#984b37','#b95d40','#d9764e'],
+  ['#54759c','#819abf','#aac2e0','#d2e1fd'],
+  ['#ba7540','#d99850','#f3bd6b','#ffd499'],
+  ['#794066','#965781','#bd78aa','#d18bb7']
 ];
 
 const hash = (x,y) => {
@@ -30,15 +36,15 @@ const ripple = (x,y) => Math.sin(x * 0.068 + Math.cos(y * 0.06)) + Math.cos(y * 
 function groundStamp(r, cx, cy, trees, shrubs, accents) {
   return stamp(chunk, chunk, c => {
     const ox = cx * chunk, oy = cy * chunk;
-    const tile = (x,y) => r.ground[index(x,y)] ?? WOOD;
+    const tile = (x,y) => x<0 || x>=W ? WOOD : r.ground[index(x,y)] ?? WOOD;
     const rand = randomSource(hash(cx,cy) + r.seed);
     const n = max => Math.floor(rand() * max);
     // Interpolate dirt paths across the underlying square grid.
     for (let j = 0; j < chunk; j += 2) {
       const y = (oy + j) / T, row = Math.floor(y), sy = y - row;
-      const z = theme(y), palette = grass[z], sand = dirt[z];
       for (let i = 0; i < chunk; i += 2) {
         const x = (ox + i) / T, col = Math.floor(x), sx = x - col;
+        const z = theme(r,x,y), palette = grass[z], sand = dirt[z];
         const a = tile(col,row), b = tile(col + 1,row), d = tile(col,row + 1), e = tile(col + 1,row + 1);
         const weight = id => ((a === id) * (1-sx) + (b === id) * sx) * (1-sy)
           + ((d === id) * (1-sx) + (e === id) * sx) * sy;
@@ -59,7 +65,7 @@ function groundStamp(r, cx, cy, trees, shrubs, accents) {
     }
     for (let k = 0; k < 1040; k++) {
       const i = n(chunk), j = n(chunk);
-      const x = (ox + i) / T, y = (oy + j) / T, z = theme(y), p = grass[z];
+      const x = (ox + i) / T, y = (oy + j) / T, z = theme(r,x,y), p = grass[z];
       const t = tile(x,y);
       if (t === PATH) {
         box(c,i,j,1 + n(4),1,dirt[z][n(4)]);
@@ -87,7 +93,7 @@ function groundStamp(r, cx, cy, trees, shrubs, accents) {
       }
     }
     for (let y = cy*8-1; y <= cy*8+9; y++) for (let x = cx*8-1; x <= cx*8+9; x++) {
-      const i = x*T-ox, j = y*T-oy, t = tile(x,y), z = theme(y);
+      const i = x*T-ox, j = y*T-oy, t = tile(x,y), z = theme(r,x,y);
       if (t === RIVER || t === FLOOD || t === BRIDGE) {
         box(c,i-12,j-12,24,24,'#268fae');
         for (let k = 0; k < 50; k++) {
@@ -126,10 +132,10 @@ function groundStamp(r, cx, cy, trees, shrubs, accents) {
     // Two offset rows of crowns break the grid without hiding the trail.
     for (let y = cy*8-1; y <= cy*8+10; y++) for (let x = cx*8-1; x <= cx*8+9; x++) {
       if (tile(x,y) !== WOOD || isCampProp(x,y)) continue;
-      const h = hash(x,y), z = theme(y);
+      const h = hash(x,y), z = theme(r,x,y);
       const i = x*T-ox+h%9-4, j = y*T-oy+(h>>5)%7;
       const edge = tile(x,y-1) !== WOOD;
-      if (h%10<(z===0?1:z===1?5:7)) {
+      if (h%10<[1,5,7,2,6,4][z]) {
         c.drawImage(accents[z][h%4],i-26,j-48);
         continue;
       }
@@ -199,15 +205,21 @@ function feature(c,r,tile,x,y,i,j,time) {
     }
   }
   if (tile === DANGER) {
-    const {state} = hazardAt(r,x,y);
+    const {state,period} = hazardAt(r,x,y);
+    const hazard = biomes[region(r,x,y)].hazard;
     if (state === 'slow') {
-      box(c,i-12,j-12,24,24,'#674687');
+      const [base,light,shade] = {
+        mud:['#674687','#cd89e1','#8654a1'],
+        snow:['#d0f3ff','#ffffff','#90c3ea'],
+        sand:['#9f5236','#ffdf78','#eb8d3e']
+      }[hazard];
+      box(c,i-12,j-12,24,24,base);
       for (let k = 0; k < 8; k++) {
         const dy = Math.sin(time*3+k);
-        box(c,i-10+((seed>>k)&15),j-11+k*3+dy,4,1,dy>0 ? '#cd89e1':'#8654a1');
+        box(c,i-10+((seed>>k)&15),j-11+k*3+dy,4,1,dy>0 ? light:shade);
       }
     } else {
-      const live = state === 'live', warn = state === 'warn', lava = biomes[region(y)].hazard === 'vent';
+      const live = state === 'live', warn = state === 'warn', lava = !!period;
       const colour = live ? '#ff442e' : warn ? '#ff9945' : lava ? '#663641' : '#43683e';
       box(c,i-12,j-12,24,24,live ? '#bb3432' : warn ? '#b66635' : lava ? '#452b39':'#295348');
       for (let k = 0; k < 9; k++) {
@@ -257,7 +269,7 @@ function sector(c,x,y,radius,angle,arc,fill) {
 }
 
 function attack(c,m,x,y) {
-  const def = monsters[m.kind];
+  const def = monsterStats(m);
   c.save();
   c.translate(x,y);
   const colour = m.time < 0.3 ? '#ff342d99':'#e923334a';
@@ -363,12 +375,13 @@ export function renderer(canvas) {
     }
     for (let j = Math.floor(oy/T); j <= Math.ceil((oy+h)/T); j++) {
       for (let i = Math.floor(ox/T); i <= Math.ceil((ox+w)/T); i++) {
+        if (i<0 || i>=W) continue;
         const tile = r.ground[index(i,j)];
         if (tile >= RIVER && tile !== BRIDGE) feature(c,r,tile,i,j,X(i),Y(j),time);
       }
     }
-    if (r.player.y<22) {
-      const x=X(summit.x),y=Y(summit.y);
+    if (distance(r.player,r.summit)<24) {
+      const x=X(r.summit.x),y=Y(r.summit.y);
       circle(c,x,y,114,'#261849','#9372cb');
       for (let rad=36;rad<=108;rad+=36) circle(c,x,y,rad,'transparent','#a991eb88');
       for(let k=0;k<36;k++) spark(c,x+Math.cos(k*2.4)*Math.sqrt(k)*17,y+Math.sin(k*2.4)*Math.sqrt(k)*17,'#ecdfff');
@@ -407,7 +420,7 @@ export function renderer(canvas) {
         for (let k=0; k<8; k++) oval(c,x+Math.cos(k*7)*20,y+Math.sin(k*7)*20,2+Math.sin(time*6+k),3,'#ffa6ed');
       }
     }
-    for (const item of r.items) {
+    for (const item of nearby(r).items) {
       const x = X(item.x), y = Y(item.y);
       if (item.taken || item.declined || x < -20 || y < -20 || x > w+20 || y > h+25) continue;
       const art = gems[item.kind], info = loot[item.kind];
@@ -425,7 +438,7 @@ export function renderer(canvas) {
       c.drawImage(art,x-Math.floor(art.width/2),y-art.height+2+bob);
       if (Math.sin(time*4+item.x)>0) spark(c,x+6,y-13+bob,'#fffad7');
     }
-    for (const m of r.enemies) {
+    for (const m of nearby(r).enemies) {
       const x = X(m.x), y = Y(m.y);
       if (x < -220 || y < -220 || x > w+220 || y > h+220) continue;
       if (m.state === 'aim') attack(c,m,x,y);
@@ -508,38 +521,66 @@ export function renderer(canvas) {
   };
 }
 
-export function drawMap(canvas,r,route) {
+export function drawMap(canvas,r,route,zoom=false) {
   const c = canvas.getContext('2d');
   canvas.width = W*2;
   canvas.height = H*2;
-  for (let y = 0; y < H; y++) {
-    const tint = biomes[region(y)].colour;
-    box(c,0,2*y,W*2,2,tint+'0d');
-    if (region(y) !== region(y+1)) box(c,0,2*y,W*2,1,tint+'66');
-    if (y%12 === 0) for (let x=0; x<W; x+=12) box(c,x*2,2*y,2,2,tint+'38');
+  c.imageSmoothingEnabled=false;
+  const marker = zoom ? 1 : 2.4;
+  if (zoom) {
+    const offset = (position,size) => Math.max(0,Math.min(size*4/3,position*2-size/3));
+    c.scale(3,3);
+    c.translate(-offset(r.player.x,W),-offset(r.player.y,H));
   }
+  // Tint the climate without disclosing uncharted paths, gates or loot.
+  const tints = biomes.map(b=>b.colour+'45');
+  for (let y=0;y<H;y++) {
+    for (let x=0; x<W;) {
+      const start=x, zone=r.zones[y*W+x];
+      while (x<W && r.zones[y*W+x]===zone) x++;
+      box(c,2*start,2*y,2*(x-start),2,tints[zone]);
+    }
+  }
+  c.setLineDash([6*marker,5*marker]);
+  for (const band of dangerBands.slice(1)) {
+    circle(c,camp.x*2+1,camp.y*2+1,band.from*2,'transparent','#fdf6d382');
+    c.lineWidth=marker;
+    c.stroke();
+  }
+  c.setLineDash([]);
   for (let i = 0; i < r.ground.length; i++) {
     const tile = r.ground[i], x = i%W, y = Math.floor(i/W);
     if (!r.seen[i]) continue;
     const colour = tile===BACKTRACK ? '#5eeaff' : tile===FLOOD ? '#2f88e2' : tile===SECRET ? '#adff96' : tile === WOOD ? '#193b3b' : tile === RIVER ? '#317bb9' : tile === DANGER ? '#f77555' :
-      tile === GAP || tile === VINES ? '#eba544' : biomes[region(y)].colour;
+      tile === GAP || tile === VINES ? '#eba544' : biomes[r.zones[i]].colour;
     box(c,2*x,2*y,2,2,colour);
   }
-  for (const s of route) box(c,s.x*2,s.y*2,2,2,'#fff5bd');
+  for (const s of route) box(c,s.x*2,s.y*2,2*marker,2*marker,'#fff5bd');
+  const symbol = (point,id) => {
+    const size=22*marker, margin=14*marker;
+    const x=Math.min(W*2-margin,Math.max(margin,point.x*2));
+    const y=Math.min(H*2-margin,Math.max(margin,point.y*2));
+    circle(c,x,y,13*marker,'#141e36','#ffe681');
+    c.lineWidth=marker*1.5;
+    c.stroke();
+    c.drawImage(treasure(id),x-size/2,y-size/2,size,size);
+  };
   for (const item of r.items) {
     if (item.taken || item.declined) continue;
-    if (loot[item.kind].seal) c.drawImage(treasure(item.kind),item.x*2-7,item.y*2-7,15,15);
+    if (loot[item.kind].seal) symbol(item,item.kind);
     else if (r.seen[index(item.x,item.y)]) {
       const marked = (r.loadout.travel === 'scope' && (loot[item.kind].effect || loot[item.kind].relic)) ||
         (technique(r,'hunter') && loot[item.kind].value>=14) ||
         (item.kind==='shrine' && (technique(r,'explorer') || r.base.has('Watchtower')));
       if (marked) {
         const colour = {fruit:'#ff779e',shrine:'#59f8ff'}[item.kind] || '#ffd554';
-        circle(c,item.x*2,item.y*2,4,colour,'#122032');
+        circle(c,item.x*2,item.y*2,4*marker,colour,'#122032');
       } else box(c,item.x*2,item.y*2,3,3,'#ffe16c');
     }
   }
-  if (r.levels.summit) c.drawImage(treasure('star'),summit.x*2-7,summit.y*2-7,15,15);
-  c.drawImage(tent(),camp.x*2-10,camp.y*2-14,22,18);
-  circle(c,r.player.x*2+1,r.player.y*2+1,5,'#ff6243','white');
+  if (r.levels.summit) symbol(r.summit,'star');
+  c.drawImage(tent(),camp.x*2-15*marker,camp.y*2-22*marker,30*marker,24*marker);
+  circle(c,r.player.x*2+1,r.player.y*2+1,5*marker,'#ff6243','white');
+  c.lineWidth=marker*1.5;
+  c.stroke();
 }

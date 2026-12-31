@@ -157,7 +157,7 @@ test('waystones pause simulation and their seed-specific choice lasts a single t
 });
 
 test('fresh players can outperform upgraded players by routing and timing dashes', () => {
-  for (const seed of [16,23,29]) {
+  for (const seed of [0,1,10]) {
     const skilled = expedition(seed,{},true,['leaf']);
     const direct = expedition(seed,{boots:4,flask:5,pack:2,glove:4,blade:1,rope:1},false,['leaf']);
     assert.equal(skilled.r.outcome,'home');
@@ -175,7 +175,7 @@ test('a late expedition can still bring all three seals back together', () => {
 });
 
 test('a 66-coin amber run gives a choice of upgrades and cannot buy two', () => {
-  const {r,save,result} = expedition(24357,{},true,'full');
+  const {r,save,result} = expedition(36,{},true,'full');
   assert.ok(result.safe);
   assert.equal(r.bag.filter(id => id === 'amber').length,10);
   assert.equal(result.amount,66);
@@ -209,20 +209,21 @@ test('a campaign funds new equipment and training from earned coins across reloa
   let save = profile();
   const trips = [
     [42,'short',[]],
-    [3321,['leaf'],['rush']],
-    [16,['leaf'],['boots','blade']],
+    [11,['leaf'],['rush']],
+    [11,['leaf'],['boots','blade']],
     [17,['leaf'],['flask','boots','glove']],
-    [23,['leaf'],['flask']],
-    [35,['leaf'],['flask']],
+    [5,['leaf'],['flask']],
+    [47,['leaf'],['flask']],
     [1482,['antler'],['flask']],
     [29,['antler'],['flask']],
     [11,['antler'],['flask']],
     [41,['leaf'],['flask']],
-    [31,['leaf','tide'],[]]
+    [3,['leaf','tide'],[]]
   ];
   for (const [seed,goals,plan] of trips) {
-    const {result} = playTrip(save,seed,goals);
+    const {r,result} = playTrip(save,seed,goals);
     assert.ok(result.safe);
+    if (Array.isArray(goals)) assert.ok(goals.every(id=>r.bag.includes(id)));
     for (const id of plan) assert.ok(purchase(save,id));
     save = profile(JSON.parse(JSON.stringify(save)));
   }
@@ -236,11 +237,11 @@ test('a campaign funds new equipment and training from earned coins across reloa
 });
 
 test('a full bag is a stretch on the starter clock and a shorter retreat is viable', () => {
-  const full = expedition(42,{},true,'full');
+  const full = expedition(811,{},true,'full');
   assert.equal(full.r.start,45);
   assert.equal(full.r.bag.length,12);
   assert.ok(full.result.safe);
-  for (const seed of [811,8055,303]) {
+  for (const seed of [0,8055,10]) {
     assert.ok(expedition(seed,{},true,'short').result.safe);
     assert.ok(!expedition(seed,{},true,'full').result.safe);
   }
@@ -250,7 +251,7 @@ test('the opening offers three different threats and one changing safe waystone'
   const shrines = new Set(), threats = new Set(), shapes = new Set();
   for (let seed=0; seed<32; seed++) {
     const r = generate(seed);
-    const exits = [2,6,8,12].map(id => r.rooms[id]);
+    const exits = r.rooms.filter(room => distance(room,camp)===16);
     const guards = r.enemies.filter(m => exits.some(room => distance(room,m)<4));
     assert.equal(new Set(guards.map(m => m.kind)).size,3);
     guards.forEach(m => threats.add(m.kind));

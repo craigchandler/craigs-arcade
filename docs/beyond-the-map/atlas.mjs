@@ -1,4 +1,4 @@
-import {biomes,loot} from './data.mjs';
+import {sealQuests,loot} from './data.mjs';
 
 export const skies = {
   clear: {name:'Clear skies', note:'Open trails and ordinary patrols. Look for the turquoise waystone.'},
@@ -41,7 +41,7 @@ export const buildings = [
   {building:'Orrery',goal:'Bank the North Star',ready:s=>s.known.includes('star'),effect:'Start with a free emergency dash charge.'}
 ];
 export const studied = save => Object.values(save.research).filter(n=>n>=3).length;
-export const completeAtlas = s => biomes.every(b=>s.known.includes(b.seal));
+export const completeAtlas = s => sealQuests.every(q=>s.known.includes(q.seal));
 
 export const cargo = r => r.bag.filter(k=>!loot[k].refresh).length+r.fused;
 const tasks = [

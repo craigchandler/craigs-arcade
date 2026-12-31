@@ -1,23 +1,49 @@
 // All distances are in tiles. Durations are in seconds.
-export const biomes = [
-  { name: 'Fernwood', colour: '#96df72', hazard: 'briar', seal: 'leaf',
-    layouts: ['meadow','pillars','barricades','gauntlet'], guards: ['idol','mantis'],
-    theme: 0, equipment: 'blade',
-    monsters: ['slime', 'boar', 'bud', 'cap', 'mantis'], loot: ['amber', 'ore', 'jade'],
-    note: 'Briars close around your feet. Skirt the edges or dash through.' },
-  { name: 'Mirewater', colour: '#69e3df', hazard: 'mud', seal: 'tide',
-    layouts: ['ford','ford','island','pillars','gauntlet'], guards: ['toad','cap'],
-    theme: 1, equipment: 'rope',
-    monsters: ['bud', 'toad', 'cap', 'idol', 'slime'], loot: ['jade', 'opal', 'ore'],
-    note: 'The violet bog slows you and drains supplies twice as fast. Dash over it.' },
-  { name: 'Cinder Ridge', colour: '#ffab6e', hazard: 'vent', seal: 'sun',
-    layouts: ['barricades','pillars','gauntlet','island'], guards: ['idol','toad','mantis'],
-    theme: 2, equipment: 'rope',
-    monsters: ['idol', 'boar', 'mantis', 'toad', 'cap'], loot: ['opal', 'ruby', 'jade'],
-    note: 'Vents glow before they erupt. Cross after the flames die down.' }
+// The three seal quests are independent of which biome grows around them.
+export const sealQuests = [
+  {seal:'leaf', guardian:'stag', min:62, max:74, steps:8, relic:'bell', cacheMin:40},
+  {seal:'tide', guardian:'crab', min:142, max:152, steps:13, relic:'lyre', cacheMin:100},
+  {seal:'sun', guardian:'bird', min:222, max:232, steps:20, relic:'horn', cacheMin:164}
 ];
 
-// Distance from the tent in metres. Beyond the last band use normal biome loot.
+export const biomes = [
+  { name:'Fernwood', colour:'#96df72', hazard:'briar', theme:0, equipment:'blade',
+    layouts:['meadow','pillars','barricades','gauntlet'],
+    native:'jackal', monsters:['slime','boar','bud'],
+    note:'Briars close around your feet. Skirt the edges or dash through.' },
+  { name:'Mirewater', colour:'#50e2c1', hazard:'mud', theme:1, equipment:'rope',
+    layouts:['ford','ford','island','pillars','gauntlet'],
+    native:'urchin', monsters:['bud','idol','slime'],
+    note:'The violet bog slows you and drains supplies twice as fast. Dash over it.' },
+  { name:'Cinder Ridge', colour:'#ff9668', hazard:'vent', theme:2, equipment:'rope',
+    layouts:['barricades','pillars','gauntlet','island'],
+    native:'gecko', monsters:['idol','boar','slime'],
+    note:'Vents glow before they erupt. Cross after the flames die down.' },
+  { name:'Frostpine', colour:'#98d5ff', hazard:'snow', theme:3, equipment:'rope',
+    layouts:['ford','gauntlet','island','meadow'],
+    native:'toad', monsters:['slime','boar','idol'],
+    note:'Deep snow cuts your pace to a crawl. Save a dash for the drifts.' },
+  { name:'Sunfields', colour:'#ffdc6c', hazard:'sand', theme:4, equipment:'blade',
+    layouts:['meadow','gauntlet','pillars','meadow'],
+    native:'mantis', monsters:['boar','bud','idol'],
+    note:'Hot sand drains supplies three times as fast. Take the long way or dash.' },
+  { name:'Duskwood', colour:'#e5a2ff', hazard:'spores', theme:5, equipment:'blade',
+    layouts:['barricades','island','pillars','barricades'],
+    native:'cap', monsters:['bud','idol','slime'],
+    note:'Spore beds pulse in short bursts. Watch for the warning before crossing.' }
+];
+
+// A creature keeps its home tier when it chases the player. Faster attacks
+// keep their original reach, damage and counter window.
+export const dangerBands = [
+  {from:0,   pace:0.90, windup:1.12, rest:1.12, elite:0,    pair:0,    gems:['amber','ore']},
+  {from:24,  pace:1,    windup:1,    rest:1,    elite:0.05, pair:0.15, gems:['amber','ore','jade']},
+  {from:56,  pace:1.08, windup:0.95, rest:0.91, elite:0.10, pair:0.19, gems:['ore','jade','opal']},
+  {from:112, pace:1.16, windup:0.89, rest:0.82, elite:0.16, pair:0.23, gems:['jade','opal','ruby']},
+  {from:176, pace:1.24, windup:0.84, rest:0.74, elite:0.23, pair:0.28, gems:['opal','ruby','ruby']}
+];
+
+// Distance from the tent in metres. Beyond the last band use the danger band loot.
 export const campLoot = {
   eventDistance: 40,
   // Prices are fixed on departure. Only ordinary gems banked from that
@@ -50,6 +76,9 @@ export function ringLabel(index) {
 export const hazards = {
   briar: { snare: 0.52, damage: 1 },
   mud: { slow: 0.43, drain: 2 },
+  snow: { slow: 0.26, drain: 1 },
+  sand: { slow: 1, drain: 3 },
+  spores: { period: 2.15, warn: 0.82, live: 0.52, damage: 1 },
   vent: { period: 3.1, warn: 0.95, live: 1.15, damage: 1 }
 };
 
@@ -92,6 +121,14 @@ export const monsters = {
     note: 'It guards a clearing with three bolts. Slip between them or use cover.' }
 };
 
+const scaledMonsters = dangerBands.map(band => Object.fromEntries(
+  Object.entries(monsters).map(([kind,def])=>[kind,{
+    ...def, speed:def.speed*band.pace, rest:def.rest*band.rest,
+    windup:Math.max(0.5,def.windup*band.windup), charge:9*band.pace
+  }])
+));
+export const monsterStats = m => scaledMonsters[m.tier ?? 1][m.kind];
+
 export const sealBonus = 15; // Once per safe return with one or more seals.
 export const loot = {
   gold: {name:'Sun gold',value:21,colour:'#ffca32',mineral:true},
@@ -130,6 +167,7 @@ export const upgrades = {
   flask: { name: 'Canteen', seconds: 5, costs: rankPrices(38,20,16) },
   glove: { name: 'Magnet', reach: 0.1, costs: rankPrices(34,10,30) },
   pack: { name: 'Rucksack', slots: 1, costs: rankPrices(36,10,30) },
+  infirmary: { name: 'Camp infirmary', icon: 'heart', costs: rankPrices(78,3,0) },
   blade: { name: 'Machete', effect: 'Cut through vine gates into hidden groves', costs: [48], gate: 'vines', treasure: 'moon' },
   rope: { name: 'Climbing rope', effect: 'Cross broken spans to reach cliff vaults', costs: [92], gate: 'gap', treasure: 'pearl' }
 };
@@ -143,11 +181,11 @@ export const training = {
   scope: { slot: 'travel', name: 'Surveyor', price: 45, ranks: { radius:[8,10,12] },
     describe: d => 'Map a ' + d.radius + ' m radius. Mark berries, waystones and hidden relics.' },
   gaiters: { slot: 'travel', name: 'Trail breaker', price: 62, requires: 'bud', ranks: { uses:[2,4,6] },
-    describe: d => 'Dash over briars or mud to recharge on the first ' + d.uses + ' different patches.' },
+    describe: d => 'Dash over briars, mud, snow or sand to recharge on the first ' + d.uses + ' different patches.' },
   retrace: { slot: 'travel', name: 'Homeward bound', price: 108, requires: 'leaf', ranks: { boost:[0.06,0.12,0.18] },
     describe: d => 'Carry a seal to run ' + percent(d.boost) + ' faster over your own tracks.' },
   waders: { slot: 'travel', name: 'Marsh runner', price: 115, requires: 'Mirewater', ranks: { pace:[0.55,0.7,0.85] },
-    describe: d => 'Cross mud at ' + percent(d.pace) + ' speed without losing extra supplies.' },
+    describe: d => 'Cross mud and snow at ' + percent(d.pace) + ' speed. Ignore extra supply loss on mud and hot sand.' },
   reserve: { slot: 'travel', name: 'Double dash', price: 190, requires: 'tide', ranks: { delay:[1.85,1.6,1.35] },
     describe: d => 'Store two dashes. Each takes ' + percent(d.delay-1) + ' longer to recharge.' },
 
@@ -184,7 +222,7 @@ export const blessings = {
   wind: { name: 'Tailwind', effect: 'Dash cooldown is 45% shorter.', cooldown: 0.55 },
   ward: { name: 'Bark armour', effect: 'Block the next two hits.', blocks: 2 },
   honey: { name: 'Forager', effect: 'The next 6 gems restore 1s each.', seconds: 1, limit: 6 },
-  wings: { name: 'Light feet', effect: 'Ignore mud and move 12% faster.', speed: 0.12 },
+  wings: { name: 'Light feet', effect: 'Ignore mud, snow and hot sand. Move 12% faster.', speed: 0.12 },
   satchel: { name: 'Saddlebags', effect: 'Carry 6 more treasures.', slots: 6 },
   luck: { name: 'Gilded touch', effect: 'Earn 25% more from your haul, up to 75 coins.', bonus: 0.25, cap: 75 },
   smoke: { advanced: true, name: 'Smoke bomb', effect: 'Hits clear nearby bolts and refresh your dash.', radius: 5 },

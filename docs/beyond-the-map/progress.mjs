@@ -1,4 +1,4 @@
-import { biomes, monsters, upgrades, training, loot, blessings, sealBonus, campLoot, gemGrade, gemSectors } from './data.mjs';
+import { biomes, sealQuests, monsters, upgrades, training, loot, blessings, sealBonus, campLoot, gemGrade, gemSectors } from './data.mjs';
 
 import {guardians,paths,technique,buildings,cargo,feats} from './atlas.mjs';
 
@@ -51,7 +51,8 @@ export function profile(data) {
   const paidSeeds = Array.isArray(data?.paidSeeds) ?
     [...new Set(data.paidSeeds.filter(n => Number.isInteger(n) && n >= 0 && n < 1000000))] : [];
   const stats=records(data?.stats,['hauls','counters','bosses']);
-  return { version:3, harvest, paidSeeds, medals:validList(data?.medals,Object.keys(feats)), branches,path,research,stats,contracts:validInt(data?.contracts), levels, known, owned, loadout, practice, bank: validInt(data?.bank), trips: validInt(data?.trips),
+  const health = validInt(data?.health,MAX_HP) || MAX_HP;
+  return { version:3, health, harvest, paidSeeds, medals:validList(data?.medals,Object.keys(feats)), branches,path,research,stats,contracts:validInt(data?.contracts), levels, known, owned, loadout, practice, bank: validInt(data?.bank), trips: validInt(data?.trips),
     best: validInt(data?.best), muted: data?.muted === true };
 }
 
@@ -59,7 +60,8 @@ export function requirement(save,id) {
   if (Object.hasOwn(upgrades,id)) {
     const n = save.levels[id], max = upgrades[id].costs.length;
     if (n >= max || max === 1) return '';
-    const count = biomes.filter(b => save.known.includes(b.seal)).length;
+    const count = sealQuests.filter(q => save.known.includes(q.seal)).length;
+    if (id==='infirmary' && n>count) return n===1 ? 'Bank your first seal' : 'Bank 2 different seals';
     if (n >= max*0.8 && count < 2) return 'Bank 2 different seals';
     if (n >= max*0.5 && !count) return 'Bank your first seal';
     return '';
@@ -95,6 +97,7 @@ export function purchase(save,id) {
 
 export const trained = (r,id) => r.loadout[training[id].slot] === id;
 export const maxHealth = r => MAX_HP + (training[r.loadout.trade]?.hearts || 0);
+export const campHealing = rank => 1 + rank;
 export const recovery = r => r.skills[r.loadout.trade]?.recovery ?? (r.base.has('Vault') ? 0.45 : 0.35);
 export const perk = (r,id,field) => r.perks.includes(id) ? blessings[id][field] : 0;
 export const capacity = r => (technique(r,'hunter',2) && r.gems.size>=3 ? 2 : 0) + packSize(r.levels.pack) + perk(r,'satchel','slots') +
@@ -182,7 +185,11 @@ export function settle(r, save) {
   const medals = safe && r.known.has('star') ?
     Object.keys(feats).filter(k=>!save.medals.includes(k) && feats[k].done(r)) : [];
   save.medals.push(...medals);
+  // One stay per completed expedition, including rescues. Changing gear,
+  // replaying a seed or opening the page again never grants another rest.
+  save.health = Math.min(maxHealth(r),r.player.health + campHealing(r.levels.infirmary));
+  const healed = save.health - r.player.health;
   save.trips++;
-  return { safe, thinning, promoted, built, medals, moon:safe ? moon : 0, contract:safe ? contract : 0,
+  return { safe, healed, thinning, promoted, built, medals, moon:safe ? moon : 0, contract:safe ? contract : 0,
     delivery:safe ? delivery : 0, amount, fresh, unlocked, bonus:safe ? bonus : 0, gold:safe ? gold : 0 };
 }

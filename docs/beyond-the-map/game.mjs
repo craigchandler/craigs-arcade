@@ -1,8 +1,8 @@
-import { equip, requirement, readSave, skill, masteryGoals, practiceItems, startingTime, packSize, pickupReach, maxHealth, recovery, appraisal, packValue, tradeProgress } from './progress.mjs';
-import { biomes, monsters, upgrades, training, disciplines, loot, blessings, sealBonus, gemSectors, gemGrade } from './data.mjs';
+import { equip, requirement, readSave, skill, masteryGoals, practiceItems, startingTime, packSize, pickupReach, maxHealth, campHealing, recovery, appraisal, packValue, tradeProgress } from './progress.mjs';
+import { biomes, sealQuests, dangerBands, monsters, upgrades, training, disciplines, loot, blessings, sealBonus, gemSectors, gemGrade } from './data.mjs';
 import { skies, suggestedSeed, contractFor, guardians, paths, feats, patterns, learn, specialise } from './atlas.mjs';
 import { paintCards, placard, briefing, fieldNotes, branches, gemSurvey } from './almanac.mjs';
-import { summit, distance } from './world.mjs';
+import { camp, dangerTier, region, distance } from './world.mjs';
 import { decideRelic, STEP, dashLimit, profile, purchase, settle, step, createRun, value, capacity, choose, cooldown, speed, homeRoute, journalKeys } from './simulation.mjs';
 import { renderer, drawMap } from './render.mjs';
 import { decorate, logo } from './icons.mjs';
@@ -106,9 +106,10 @@ function gearEffect(id,def,level) {
     boots:n => Math.round(n*def.speed*100) + '%',
     flask:n => startingTime(n) + 's',
     pack:packSize,
+    infirmary:n => '+' + campHealing(n) + ' ♥',
     glove:n => pickupReach(n).toFixed(2) + ' m'
   }[id];
-  const name = {boots:'Speed bonus',flask:'Supplies',pack:'Pack slots',glove:'Pickup reach'}[id];
+  const name = {boots:'Speed bonus',flask:'Supplies',pack:'Pack slots',infirmary:'Each stay',glove:'Pickup reach'}[id];
   return name + ' · ' + format(level) + (def.costs[level] ? ' → ' + format(level+1) : '');
 }
 
@@ -146,7 +147,7 @@ function shop() {
     const next = owned && masteryGoals[current.rank];
     const progress = next ? '<small class="practice">Training · ' + save.practice[id] + '/' + next + ' trips</small>' : '';
     html += '<div class="skill' + (selected ? ' selected' : '') + '">' +
-      '<div class="badge">' + icon(gear ? id : itemIcons[id]) + '</div><div class="details">' +
+      '<div class="badge">' + icon(gear ? def.icon || id : itemIcons[id]) + '</div><div class="details">' +
       def.name + status + '<small>' + effect + '</small>' + progress +
       (need ? '<small class="locked">' + icon('lock') + need + '</small>' : '') + '</div>' + control + '</div>';
   }
@@ -182,12 +183,16 @@ function upgradeLabel() {
 }
 
 function goal() {
-  const seals = biomes.filter(b => save.known.includes(b.seal));
-  const target = biomes.find(b => !save.known.includes(b.seal));
-  return '<strong>Seals ' + seals.length + '/' + biomes.length + '</strong> · ' + (target ?
-    'Bring the ' + loot[target.seal].name + ' home from ' + target.name + '.' :
-    save.known.includes('star') ? 'North Star recovered · '+save.medals.length+'/4 trials complete. See the journal for your next challenge.' :
-    'Observatory open · defeat the Astronomer beyond Cinder Ridge and bank the North Star.');
+  const seals = sealQuests.filter(q => save.known.includes(q.seal));
+  const target = sealQuests.find(q => !save.known.includes(q.seal));
+  const prefix = '<strong>Seals ' + seals.length + '/' + sealQuests.length + '</strong> · ';
+  if (target) {
+    const room = run.rooms.find(r=>r.seal===target.seal);
+    const where = run.outcome || run.bag.includes(target.seal) ? '' : ' from ' + biomes[room.zone].name;
+    return prefix + 'Bring the ' + loot[target.seal].name + ' home' + where + '.';
+  }
+  return prefix + (save.known.includes('star') ? 'North Star recovered · '+save.medals.length+'/4 trials complete. See the journal for your next challenge.' :
+    'Observatory open · defeat the Astronomer and bank the North Star.');
 }
 function show(name) {
   resetInput();
@@ -264,28 +269,41 @@ function show(name) {
   if (name === 'journal') {
     const known = new Set([...save.known, ...run.finds]);
     html = '<p>' + goal() + '</p><small>' + known.size + ' of ' + journalKeys.length + ' discoveries · Bank relics to record them.</small>';
-    for (const b of biomes) html += row(b.name,known.has(b.name) ? b.note : 'Unexplored · ' + loot[b.seal].name);
+    for (const b of biomes) html += row(b.name,known.has(b.name) ? b.note + ' Home to the ' + monsters[b.native].name + '.' : 'Unexplored');
     html+=fieldNotes(run,save,known,row);
+    const haunted = {};
+    for (const {relic} of sealQuests) {
+      const it = run.items.find(it=>it.kind===relic);
+      haunted[relic] = 'Haunted cache in ' + biomes[region(run,it.x,it.y)].name;
+    }
     for (const [id,info] of Object.entries(loot)) {
       const note = info.refresh ? '1 coin and a dash charge near camp after your first trip' : info.effect === 'restore' ? '+1 heart and ' + info.seconds + ' seconds' : info.effect === 'blessing' ?
         'Grants a blessing for one expedition' : (info.relic ? 'Relic' : 'Resource') + ' · ' + info.value + ' coins' + (['amber','ore','jade'].includes(id) ? ' at full value' : '') + (info.seal ? ' · +' + info.seconds + 's' : '');
-      const clue = { bell:'Haunted cache in Fernwood',lyre:'Haunted cache in Mirewater',horn:'Haunted cache in Cinder Ridge',
+      const clue = { ...haunted,
         star:'Defeat the Astronomer in the Observatory',antler:'Defeat the Briar King',conch:'Defeat Tideclaw',
         plume:'Defeat Pyrelark',light:'Visit a distant waystone in fog',gold:'Counter a gold-crested foe',crown:'Walk through sparkling leaves', moon:'Cut vines with the machete', pearl:'Cross a broken span with rope' };
       html += known.has(id) ? row(info.name,note) : row(info.relic ? 'Lost relic' : 'Unknown find',clue[id] || 'Keep exploring');
     }
   }
   if (name === 'map') {
-    html = '<div class="chartrow"><canvas id="chart" aria-label="Explored trails, camp and seals"></canvas><div><p>' + goal() +
-      '</p><p><b>North ↑</b></p>' +
-      [...biomes].reverse().map(b => '<p style="color:' + b.colour + '">' + b.name + '</p>').join('') +
-      '<small>Red dot · you<br>Gold rings · seals<br>White line · way home<br>Blue gates · carry a seal' +
-      (run.loadout.travel === 'scope' ? '<br>Pink · berries<br>Cyan · waystones<br>Gold · relics' : '') + '</small></div></div>' +
+    const risk = dangerTier(run.player)+1;
+    html = '<p>' + goal() + '</p><div class="charthead"><span><b>North ↑</b> · Risk '+risk+'/'+dangerBands.length+
+      '<br>'+Math.floor(distance(run.player,camp))+' m from camp</span>' +
+      '<button class="panel" data-action="zoom" aria-controls="chart" aria-pressed="false">Zoom in</button></div>' +
+      '<canvas id="chart" aria-label="Biomes, explored trails, risk rings, camp and seals"></canvas>' +
+      '<div class="biome-key">' + biomes.map(b => '<span style="color:' + b.colour + '">' + b.name + '</span>').join('') + '</div>' +
+      '<small>Faster attacks beyond each ring · ' + dangerBands.slice(1).map(b=>b.from).join(' / ') + ' m</small>' +
       (run.active ? button('track',track ? 'Hide trail home' : 'Show trail home','gold') : button('resume','Return to camp','gold')) +
+      '<small>Red dot · you &nbsp; Gold rings · seals &nbsp; White line · home<br>Blue gates open with a seal.' +
+      (run.loadout.travel === 'scope' ? '<br>Pink · berries &nbsp; Cyan · waystones &nbsp; Gold · relics' : '') + '</small>' +
       '<p>Point the compass towards a find</p><div class="pins">'+
-      ['leaf','tide','sun',...(run.levels.summit?['star']:[]),...(save.known.includes('leaf')?['bell','lyre','horn']:[])]
+      [...sealQuests.map(q=>q.seal),...(run.levels.summit?['star']:[]),...(save.known.includes('leaf')?sealQuests.map(q=>q.relic):[])]
         .filter(id=>!run.bag.includes(id) && !run.items.some(it=>it.kind===id && it.declined))
-        .map(id=>'<button class="panel" data-pin="'+id+'" aria-pressed="'+(pin===id)+'">'+loot[id].name+'</button>').join('')+
+        .map(id=>{
+          const target=id==='star' ? run.summit : run.items.find(it=>it.kind===id);
+          return '<button class="panel" data-pin="'+id+'" aria-pressed="'+(pin===id)+'">'+loot[id].name+
+            '<small>'+Math.round(distance(run.player,target))+' m</small></button>';
+        }).join('')+
       '</div><small>Seed ' + run.seed + (run.active ? ' · About ' + estimate() + 's to walk home' : '') + '</small>' +
       gemSurvey(run,save);
   }
@@ -296,12 +314,14 @@ function show(name) {
   if (name === 'end') {
     const job = contractFor(result.nextSeed,save);
     const replay = contractFor(run.seed,save);
-    const reason = { supplies:'Out of supplies', rescue:'Rescue requested', briar:'Caught in briars', vent:'Caught in an eruption' };
+    const reason = { supplies:'Out of supplies', rescue:'Rescue requested', briar:'Caught in briars', vent:'Caught in an eruption', spores:'Caught in a spore burst' };
     if (!result.safe) html = '<p>' + (reason[run.outcome] || 'Caught by ' + (monsters[run.outcome] || guardians[run.outcome]).name) + '. You kept ' + recoveryText() + ' and your notes.</p>';
     const relics = run.bag.filter(id => loot[id].relic).map(id => loot[id].name);
     if (result.fresh.includes('star')) html+='<div class="vista" data-art="sky"></div><h3>Beyond the Map</h3><p>The North Star shines above camp. Four new trials await in your journal.</p>';
     if (result.medals.length) html+=row('Trial complete',result.medals.map(id=>feats[id].name).join(' · '));
     html += row(result.safe ? 'Banked' : 'Recovered','Bank now holds ' + save.bank + ' coins',money(result.amount)) +
+      row('Camp rest',result.healed ? 'Restored '+result.healed+(result.healed===1?' heart':' hearts') : 'Already at full health',
+        save.health+'/'+maxHealth(run)+' ♥') +
       (result.contract ? row(run.contract.name,'Contract complete','+'+result.contract) : '') +
       (result.delivery ? row('Seal delivery','Included in the banked haul','+'+result.delivery) : '') +
       (result.moon ? row('Blood moon','Safe return bonus','+'+result.moon) : '') +
@@ -312,7 +332,7 @@ function show(name) {
       (result.gold ? row('Gilded touch','Included in the banked haul','+' + result.gold) : '') +
       (result.promoted.length ? row('Skill rank gained',result.promoted.map(id => training[id].name + ' · ' + skill(id,save.practice[id]).rank).join(', ')) : '') +
       (result.unlocked.length ? row('New camp training',result.unlocked.map(id => training[id].name).join(' · ')) : '') +
-      row(result.fresh.length + ' new journal entries',result.safe && relics.length ? relics.join(', ') : 'Best safe haul · ' + save.best) +
+      row(result.fresh.length + (result.fresh.length===1 ? ' new journal entry' : ' new journal entries'),result.safe && relics.length ? relics.join(', ') : 'Best safe haul · ' + save.best) +
       '<p>' + goal() + '</p><small>Seed ' + run.seed + ' · ' + clock(run.time) + ' in the field</small>' +
       button('upgrade',upgradeLabel(),'gold') +
       button('random','<div>New expedition<small>' + job.goal + ' · +' + job.coins + ' coins</small></div>','pale') +
@@ -345,6 +365,13 @@ sheet.oncancel = e => { e.preventDefault(); dismiss(); };
 content.onclick = e => {
   const el = e.target.closest('button');
   if (!el) return;
+  if (screen==='map' && el.dataset.action==='zoom') {
+    const zoom = el.getAttribute('aria-pressed')==='false';
+    el.setAttribute('aria-pressed',String(zoom));
+    setText(el,zoom ? 'Full map' : 'Zoom in');
+    drawMap($('chart'),run,route,zoom);
+    return;
+  }
   if (screen==='map' && el.dataset.pin) {
     pin=pin===el.dataset.pin?'':el.dataset.pin;
     track=false;
@@ -494,12 +521,12 @@ function waypoint() {
   if (pin && !run.bag.includes(pin)) {
     const marked=run.items.find(it=>it.kind===pin && !it.taken && !it.declined);
     if (marked) return marked;
-    if (pin==='star' && run.levels.summit) return {...summit,kind:'star'};
+    if (pin==='star' && run.levels.summit) return {...run.summit,kind:'star'};
   }
   if (run.levels.summit && !run.bag.includes('star') && !save.known.includes('star')) {
-    return run.items.find(it=>it.kind==='star') || {...summit,kind:'star'};
+    return run.items.find(it=>it.kind==='star') || {...run.summit,kind:'star'};
   }
-  const seals = run.items.filter(i => loot[i.kind].seal && !i.taken);
+  const seals = run.seals.filter(i => !i.taken);
   return seals.find(i => !save.known.includes(i.kind)) || seals[0];
 }
 function estimate() { return Math.ceil(Math.max(0,route.length-2) / speed(run)); }
@@ -532,7 +559,8 @@ function hud() {
   $('boss').hidden=!boss;
   if (boss) setText($('boss'),guardians[boss.kind].name+' · '+(boss.exposed?'Dash through!':boss.state==='aim'?patterns[boss.attack].name:'Armour '+boss.hp));
   $('title').hidden = run.active;
-  setText($('place'),run.player.y<13 ? 'Observatory' : biomes[run.zone].name);
+  const place = distance(p,run.summit)<7 ? 'Observatory' : distance(p,camp)<8 ? 'Base Camp' : biomes[run.zone].name;
+  setText($('place'),place + ' · Risk ' + (dangerTier(p)+1));
   $('compass').hidden = !run.active;
   if (run.active) {
     const target = track ? route[Math.min(3,route.length-1)] : waypoint();

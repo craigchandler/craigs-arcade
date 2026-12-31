@@ -13,7 +13,12 @@ const scout = {travel:'scope',guard:'cloak',trade:'mapping'};
 const runner = {travel:'rush',guard:'snare',trade:'bounty'};
 const retrace = {travel:'retrace',guard:'parry',trade:'curator'};
 const risk = {travel:'reserve',guard:'deflect',trade:'gamble'};
-const builds = [
+// Use the same worlds and inputs at successive stages of progression.
+const builds = process.argv[2]==='seals' ? [
+  ['Fresh',['leaf'],{}], ['Basic gear',['leaf'],basic],
+  ['Early gear',['tide'],early], ['Mid gear',['tide'],mid],
+  ['Mid gear',['sun'],mid], ['Max gear',['sun'],full]
+] : [
   ['Short trip', 'short', {}],
   ['Fresh', 'full', {}],
   ['Fresh, no dash', 'full', {}, {}, false],

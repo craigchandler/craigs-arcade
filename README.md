@@ -10,7 +10,7 @@ A little collection of mobile browser games I made for my kids and me. AI genera
 | [Railshift](https://play.craigchandler.xyz/railshift/) | 1 | Clear the red engine’s path through 40 South Australian rail yards. |
 | [Southbound](https://play.craigchandler.xyz/southbound/) | 1 | Dispatch trucks, balance cash and deliver orders across 20 freight jobs. |
 | [Turbo Tide](https://play.craigchandler.xyz/turbo-tide/) | 1 | Steer a jet ski past rocks, jump ramps and collect six bolts for a turbo boost. |
-| [Beyond the Map](docs/beyond-the-map/) | 1 | Explore three regions, dash past monsters and bring lost seals back to camp before supplies run out. |
+| [Beyond the Map](docs/beyond-the-map/) | 1 | Explore six shifting biomes, dash past monsters and bring lost seals back to camp before supplies run out. |
 
 Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and Beyond the Map upgrades and discoveries stay in the current browser. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
 
@@ -30,15 +30,28 @@ Open [the local prototype](http://127.0.0.1:8080/beyond-the-map/). Drag to move 
 
 The illustrated panel at camp shows the forecast and the automatic contract for this seed. Tap it for the conditions, objective, reward and base buildings. Start walking to depart. Open the map to point the compass at a particular seal. After banking the Leaf seal, the map can also guide you to cursed instruments. Pause, the journal and other panels stop the clock.
 
+Camp sits at the centre of a 493 × 493 tile square. Each seed mixes all six biomes, with a different biome on each of the four starting trails. The map shows the terrain colours before you leave. Zoom in to check nearby paths and the route back. The dashed rings mark increases in risk at 24, 56, 112 and 176 m. Farther out, enemies move and recover faster, give shorter warnings and are more likely to guard caches in pairs. A creature keeps its home difficulty when it chases you.
+
+| Biome | Hazard | Native monster |
+| --- | --- | --- |
+| Fernwood | Briars catch you if you linger. | Trail jackal |
+| Mirewater | Mud slows travel and doubles supply loss. | Bog urchin |
+| Cinder Ridge | Vents glow before they erupt. | Glass skink |
+| Frostpine | Deep snow slows walking. | Drumtoad |
+| Sunfields | Hot sand triples supply loss. | Hookwing |
+| Duskwood | Spore beds pulse in short bursts. | Blightcap |
+
 Start with 45 seconds and 12 pack slots. A partial haul is worth banking. Berries restore one heart and four seconds. A seal restores eight seconds and opens blue return gates. Bring it home to record it. Near camp, look for amber and sky ore. Jade starts appearing at 24 m and becomes more common farther out. Look for deposits of sun gold and ghost lights from 40 m. The four starter gems by camp become one-coin dash sparks after the first trip. Leaving the page ends the current expedition.
 
 The map and the camp briefing show gem values in three rings around camp, at 0–23 m, 24–39 m and 40–55 m. Each ring has separate north, east, south and west sectors. Every six ordinary gems banked from one sector lower its yield by 25 percentage points, down to 25%. Values round to whole coins. Smaller gems still count towards contracts. Returning with pressed gems counts the original gems. Discarded or rescued gems leave the sector unchanged.
 
 Each new trip uses your character’s sector history across all seeds. Try another direction or push farther out for fresh deposits. Gems at 56 m or more, relics and event minerals retain full value. Safely bringing home one or more seals earns a 15-coin bonus once per expedition. After you finish a seed’s contract, replays of that seed offer an 18-coin relic hunt.
 
+Wounds carry over between trips. Returning or being rescued restores one heart, up to your current maximum. A rescue at zero hearts leaves you with one. The camp infirmary in **Upgrades → Gear** increases healing to two, three and four hearts per stay for 78, 156 and 234 coins. The second and third ranks require one and two different banked seals respectively. Shopping, changing seeds and reloading do not count as stays. Collect berries to heal in the field.
+
 At camp, choose **Pause → Reset character** to start again. Confirming erases this game’s progress in the current browser and keeps the sound setting. Other arcade saves are unaffected.
 
-Choose **Pause → Choose a seed** at camp to repeat a route. Terrain, weather, enemies and loot use the seed. Equipment, journal progress and the first-trip tutorial can affect what you see and what contracts are available.
+Choose **Pause → Choose a seed** at camp to repeat a route. The square map generator gives old seed numbers new layouts. Previously saved characters keep their progress and start with full health if their save predates camp healing. Terrain, weather, enemies and loot use the seed. Equipment, journal progress and the first-trip tutorial can affect what you see and what contracts are available.
 
 | Seed | Conditions | Try this |
 | --- | --- | --- |
@@ -59,11 +72,13 @@ Discover and equip one skill each from Travel, Guard and Trade. Bank four treasu
 
 Complete contracts, study creatures by stunning them on three trips and collect sets of rare artefacts to build up camp. Your equipment, skills, journal and base stay in the current browser. Waystone blessings last one trip. The game upgrades older saves under the same storage key.
 
-### Beyond Cinder Ridge
+### Seals and the Observatory
+
+Each seal can turn up in any biome. The Leaf seal lies 62–74 m from camp, Tide 142–152 m and Sun 222–232 m. These are straight-line distances. The actual trip depends on the paths, your tools and the return gates. Some seeds line up the seals for one long journey. Others favour separate expeditions.
 
 Steal seals from the three guardians or stay and fight for their trophies. Dash through gold armour to break a plate. When the armour turns silver, dodge the attack first and dash back during recovery. A cursed instrument wakes a wraith that can cross walls. You may leave the instrument behind.
 
-Bank all three seals across any number of trips to open the Observatory. Defeat the Astronomer and return with the North Star to unlock four optional trials in the journal. Try seed `1928` to practise the late fights with fully upgraded gear.
+Bank all three seals across any number of trips to open the Observatory. Defeat the Astronomer and return with the North Star to unlock four optional trials in the journal. Try seed `4` to practise the late fights with fully upgraded gear.
 
 ### Balance and regression checks
 
@@ -71,6 +86,7 @@ The game uses local ES modules. Edit `data.mjs` and `atlas.mjs` for definitions,
 
 - `node --test` checks connectivity, saves, movement, equipment gates, combat, techniques, trials and the finale.
 - `node playtest/balance.mjs` compares 15 objectives and builds over 36 seeds. The pilot knows the terrain and loot locations. It avoids hazards, dashes near enemies and takes short detours for berries on seal hunts. The direct route walks without dashing. Equipped skills in this comparison use their highest rank.
+- `node playtest/balance.mjs seals` compares the chance of banking each seal with two different equipment levels over the same 36 seeds.
 - `node playtest/pacing.mjs` compares three purchase plans over eight trips each, turning back with eight items. It reports the time to the first purchase, upgrades bought and the longest stretch without a purchase.
 - `node playtest/profit.mjs starter` compares coins banked per minute on 72 matched seeds after the tutorial. It includes rescues, the walk out of camp and the journey back. The main rate assumes three seconds between trips. The other columns use zero and six seconds. Nearby routes target gems within 24 m. The farther route aims for a gem at least 32 m away, then collects towards the same six-treasure target. Both keep incidental loot and exclude trail sparks from their target.
 - For the income comparison, replace `starter` with `basic`, `early` or `mid` to test gear. Append `extended` for 288 seeds, `sessions` for six ten-minute sessions per route or `replays` to repeat favourable seeds ten times. Sessions and replays carry progress forward without buying upgrades.

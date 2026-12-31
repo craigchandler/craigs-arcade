@@ -28,6 +28,7 @@ for (let trip=1;trip<=48;trip++) {
   const raise=(id,n)=>{while(save.levels[id]<n && purchase(save,id)) { /* pay for each rank */ }};
   raise('flask',2);
   raise('boots',2);
+  raise('infirmary',1);
   raise('glove',1);
   if(!save.loadout.travel) purchase(save,'rush');
   raise('flask',5);
@@ -36,6 +37,7 @@ for (let trip=1;trip<=48;trip++) {
   raise('blade',1);
   raise('glove',4);
   raise('flask',10);
+  raise('infirmary',2);
   if (!save.loadout.guard) purchase(save,'parry');
   raise('boots',7);
   raise('rope',1);
@@ -46,7 +48,7 @@ for (let trip=1;trip<=48;trip++) {
   learn(save,'survivor');
   raise('pack',10);
   summary.push({trip,seed,goal:String(goal),outcome:r.outcome,earned:result.amount,purchases:purchases(save)-before,
-    bank:save.bank,seconds:Math.round(r.time),contract:!!result.contract});
+    health:save.health,bank:save.bank,seconds:Math.round(r.time),contract:!!result.contract});
   seed=suggestedSeed(Math.floor(rand()*1000000),save,r);
   save=readSave(JSON.parse(JSON.stringify(save)));
 }

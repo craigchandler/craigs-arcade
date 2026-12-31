@@ -1,5 +1,5 @@
-import { biomes, hazards, monsters, upgrades, blessings, loot } from './data.mjs';
-import { generate, W, H, camp, region, open, index, distance, randomSource, DANGER, gates, SECRET, BACKTRACK, FLOOD, BRIDGE, SKY_GATE, gateHint } from './world.mjs';
+import { biomes, hazards, monsters, monsterStats, upgrades, blessings, loot } from './data.mjs';
+import { generate, W, H, camp, dangerTier, region, open, index, distance, randomSource, DANGER, gates, SECRET, BACKTRACK, FLOOD, BRIDGE, SKY_GATE, gateHint } from './world.mjs';
 
 import { startingTime, pickupReach, packValue, skill, maxHealth, trained, perk, capacity } from './progress.mjs';
 export { MAX_HP, journalKeys, profile, purchase, capacity, value, settle } from './progress.mjs';
@@ -22,7 +22,7 @@ export function createRun(seed, save) {
     pressed:0,fused:0,hits:0,tags:0,berries:0,offer:null,lure:null,lureReady:0,emergency:false,lastStand:false,
     passages:new Set(),
     ...generate(seed,!save.trips,levels.summit,save.harvest), seed, levels, loadout, skills, fields: [], seen: new Uint8Array(W * H), shots: [], events: [],
-    player: { ...camp, dx: 0, dy: 1, health: maxHealth({loadout}), dash: 0, cooldown: 0, immune: 0,
+    player: { ...camp, dx: 0, dy: 1, health: Math.min(save.health,maxHealth({loadout})), dash: 0, cooldown: 0, immune: 0,
       blocks: (skills[loadout.guard]?.blocks || 0)+Number(base.has('Totem')),
       charges: (loadout.travel === 'reserve' ? 2 : 1)+Number(base.has('Orrery')), rush: 0 },
     tracks: new Uint8Array(W * H), cleared: new Set(), gems: new Set(), counters: 0, bounty: 0,
@@ -31,6 +31,7 @@ export function createRun(seed, save) {
     bag: [], sources: [], pressedSources: [], finds: [], perks: [], choice: null, lastTile: -1, hint: '', hintTime: 0,
     first: !save.trips, known: new Set(save.known), gate: '', full: false
   };
+  run.seals = run.items.filter(item=>loot[item.kind].seal);
   if (base.has('Watchtower') || technique(run,'explorer')) {
     for (const it of run.items) {
       if (it.kind==='shrine' && (distance(it,camp)<=17 || technique(run,'explorer'))) run.seen[index(it.x,it.y)]=1;
@@ -39,8 +40,7 @@ export function createRun(seed, save) {
   if (technique(run,'explorer')) {
     for (const v of run.vaults) {
       if (v.tile===SECRET || rank>=3) {
-        const dx=Math.sign(camp.x-v.x);
-        for (let k=rank>=3?0:5;k<=(rank>=3?12:5);k++) run.seen[index(v.x+dx*k,v.y)]=1;
+        for (let k=rank>=3?0:v.gate;k<=(rank>=3?v.depth:v.gate);k++) run.seen[index(v.x-v.dx*k,v.y-v.dy*k)]=1;
       }
     }
   }
@@ -73,6 +73,20 @@ function discover(r, key) {
   if (!r.finds.includes(key)) r.finds.push(key);
 }
 
+// The camera, pick-up radius and monster activation range all fit inside
+// this margin. Refresh after eight tiles of travel or a new drop/spawn.
+// Hunters keep tracking the player even outside the local neighbourhood.
+export function nearby(r) {
+  const {x,y} = r.player, old = r.nearby;
+  if (old && Math.abs(old.x-x)<8 && Math.abs(old.y-y)<8 &&
+      old.allItems===r.items && old.itemCount===r.items.length &&
+      old.allEnemies===r.enemies && old.enemyCount===r.enemies.length) return old;
+  const close = p => Math.abs(p.x-x)<32 && Math.abs(p.y-y)<32;
+  return r.nearby = {x,y, allItems:r.items, itemCount:r.items.length, items:r.items.filter(close),
+    allEnemies:r.enemies, enemyCount:r.enemies.length, enemies:r.enemies.filter(m=>m.hunter || close(m)),
+    rooms:r.rooms.filter(close)};
+}
+
 function survey(r) {
   const { x, y } = r.player, i = index(x, y);
   if (i === r.lastTile) return;
@@ -80,21 +94,19 @@ function survey(r) {
   r.returning = !!r.tracks[i] && trained(r,'retrace') && r.bag.some(id => loot[id].seal);
   r.tracks[i] = 1;
   if (r.active) {
-    const room = r.rooms.find(room => !r.visits.has(room.id) && distance(room,camp) > 1 &&
-      Math.abs(room.x-x) < 4 && distance(room,r.player) < 3.5);
+    const room = nearby(r).rooms.find(room => Math.abs(room.x-x) < 4 && Math.abs(room.y-y) < 4 &&
+      room.metres > 1 && !r.visits.has(room.id) && distance(room,r.player) < 3.5);
     if (room) r.visits.add(room.id);
     if (room && trained(r,'mapping') && r.cleared.size < r.skills.mapping.limit) {
       r.cleared.add(room.id);
       r.events.push({type:'bonus', x, y, text:'Mapped +' + r.skills.mapping.coins});
     }
   }
-  r.zone = region(y);
+  r.zone = region(r,x,y);
   const biome = biomes[r.zone];
-  if (!r.finds.includes(biome.name) && r.active) {
-    if (r.zone) {
-      restore(r,perk(r,'crossing','seconds'));
-      tell(r, biome.note, 5);
-    }
+  if (r.active && distance(r.player,camp)>=8 && !r.finds.includes(biome.name)) {
+    restore(r,perk(r,'crossing','seconds'));
+    tell(r, biome.note, 5);
     discover(r, biome.name);
   }
   r.gate = '';
@@ -122,10 +134,6 @@ function survey(r) {
       if (d<7 && (tile===FLOOD || (tile===BACKTRACK && !r.levels.returnGate) ||
           (tile===SKY_GATE && !r.levels.summit))) r.gate=gateHint(tile);
       if (d < 7 && (tile === SECRET || (gates[tile] && !r.levels[gates[tile]]))) r.gate = gateHint(tile);
-      if (tile === DANGER && d < 18 && !r.warned && !r.zone) {
-        tell(r, biome.note, 5);
-        r.warned = true;
-      }
     }
   }
 }
@@ -174,7 +182,7 @@ function move(r, body, dx, dy, radius = 0.24) {
 }
 
 export function hazardAt(r, x, y) {
-  const def = hazards[biomes[region(Math.round(y))].hazard];
+  const def = hazards[biomes[region(r,x,y)].hazard];
   if (def.snare) {
     const state = r.tangled >= def.snare ? 'live' : r.tangled > 0 ? 'warn' : 'safe';
     return { ...def, state };
@@ -217,7 +225,7 @@ function updateMonster(r, m) {
   const p = r.player;
   if ((!m.hunter && (Math.abs(m.x-p.x)>13 || Math.abs(m.y-p.y)>13)) || m.state==='trapped') return;
   const d = distance(m,p);
-  const def = monsters[m.kind], ai = def.behaviour;
+  const def = monsterStats(m), ai = def.behaviour;
   const target = r.lure && (!m.hunter || technique(r,'trapper',3)) && distance(m,r.lure)<def.sight ? r.lure : p;
   const range = distance(target,m);
   if (d < 5 && !r.finds.includes(m.kind)) {
@@ -293,11 +301,11 @@ function updateMonster(r, m) {
       if (within && d < def.range && visible(r, p, m)) hit(r, m.kind);
       transition(m, 'rest', rest);
       r.events.push({ type: 'snap', x: m.x, y: m.y, range: def.range, angle:m.angle, arc:def.arc });
-    } else transition(m, 'charge', def.range / 9);
+    } else transition(m, 'charge', def.range / def.charge);
     return;
   }
   if (m.state === 'charge') {
-    const x = m.x + Math.cos(m.angle) * 9 * STEP, y = m.y + Math.sin(m.angle) * 9 * STEP;
+    const x = m.x + Math.cos(m.angle) * def.charge * STEP, y = m.y + Math.sin(m.angle) * def.charge * STEP;
     if ((!m.hunter && !clear(r, x, y, 0.22)) || m.time <= 0) transition(m,'rest',m.followUp ? 0.24 : def.rest);
     else {
       m.x = x;
@@ -382,7 +390,7 @@ export function decideRelic(r,accept) {
     return;
   }
   const p=r.player;
-  const shade={kind:'shade',hunter:true,x:p.x-4*p.dx,y:p.y-4*p.dy,state:'idle',angle:0,dir:1,time:0};
+  const shade={kind:'shade',tier:dangerTier(p),hunter:true,x:p.x-4*p.dx,y:p.y-4*p.dy,state:'idle',angle:0,dir:1,time:0};
   r.enemies.push(shade);
   if (r.base.has('Beacon')) restore(r,6);
   tell(r,'A wraith is tracking you · dash through it');
@@ -479,7 +487,7 @@ function take(r, item) {
 function crossPatch(r) {
   const {x,y} = r.player, tile = index(x,y);
   if (r.refunds >= r.skills.gaiters.uses || r.ground[tile] !== DANGER || r.crossed.has(tile)) return;
-  const def = hazards[biomes[region(Math.round(y))].hazard];
+  const def = hazards[biomes[region(r,x,y)].hazard];
   if (!def.snare && !def.slow) return;
   // Flood the entire connected patch to prevent repeated dash refunds.
   const queue = [tile];
@@ -527,9 +535,10 @@ export function step(r, input) {
     if (trained(r,'rush')) p.rush = r.skills.rush.duration;
     r.events.push({ type: 'dash' });
   }
+  const groundRisk = biomes[r.zone].hazard;
   const hazard = r.ground[index(p.x, p.y)] === DANGER && hazardAt(r, p.x, p.y);
   const muddy = !r.perks.includes('wings') && hazard?.slow && !p.dash;
-  const slow = muddy && (trained(r,'waders') ? r.skills.waders.pace : hazard.slow);
+  const slow = muddy && (trained(r,'waders') ? Math.max(hazard.slow,r.skills.waders.pace) : hazard.slow);
   const amount = STEP * (p.dash ? 11.7 : Math.min(1, mag) * speed(r) * (slow || 1));
   if (amount) move(r, p, p.dx * amount, p.dy * amount);
   p.moving = amount > 0;
@@ -564,8 +573,8 @@ export function step(r, input) {
   }
   if (p.dash && trained(r,'gaiters')) crossPatch(r);
   r.tangled = hazard?.snare && !p.dash ? r.tangled + STEP : 0;
-  if (hazard?.state === 'live') hit(r, biomes[r.zone].hazard, hazard.damage);
-  for (const enemy of r.enemies) updateMonster(r, enemy);
+  if (hazard?.state === 'live') hit(r, groundRisk, hazard.damage);
+  for (const enemy of nearby(r).enemies) updateMonster(r, enemy);
   updateGuardians(r,STEP,hit,refreshDash,tell);
   r.fields = r.fields.filter(f => {
     const def = f.attack ? patterns[f.attack] : monsters[f.kind];
@@ -594,7 +603,7 @@ export function step(r, input) {
     return false;
   });
   if (r.outcome) return;
-  for (const item of r.items) {
+  for (const item of nearby(r).items) {
     if (item.taken || item.declined || Math.abs(item.x - p.x) > 3 || Math.abs(item.y - p.y) > 3) continue;
     const reach = loot[item.kind].curse ? 0.81 : loot[item.kind].effect ? 0.94 :
       Math.max(pickupReach(r.levels.glove), p.dash ? perk(r,'vortex','reach') : 0);

@@ -1,7 +1,7 @@
 // Original low-resolution layered artwork. All animation frames are built
 // from pixel primitives once, independently of the simulation clock.
 import { stamp, box, oval } from './sprites.mjs';
-import { randomSource } from './world.mjs';
+import { randomSource, distance } from './world.mjs';
 
 const ink='#15172e', ivory='#fff2ba', brass='#ffb93b';
 function stroke(c,x,y,u,v,w,colour) {
@@ -168,13 +168,13 @@ export function landscape(weather) {
   });
 }
 
-// Silhouettes change with altitude. Bell mushrooms give way to obsidian
+// Silhouettes vary across biomes. Bell mushrooms give way to obsidian
 // needles, while the forest edge is dotted with foxglove and fiddleheads.
 export function wilds(zone,variant) {
   const rand=randomSource(123+variant*127);
   return stamp(54,60,c=>{
     oval(c,27,52,20,6,'#091a3677');
-    if (zone===1) {
+    if (zone===1 || zone===5) {
       for(const [x,y,w] of [[14,29,11],[31,16,19],[41,37,10]]) {
         stroke(c,x,52,x+3,y,9,'#16314a');
         stroke(c,x,50,x+3,y,6,'#47767b');
@@ -188,20 +188,20 @@ export function wilds(zone,variant) {
           oval(c,x+dx,y-2-Math.floor(rand()*(w-8)*0.6),1,1,rand()<0.5?'#88f4ee':'#dabaff');
         }
       }
-    } else if(zone===2) {
+    } else if(zone===2 || zone===3) {
       for (const [x,h] of [[15,32],[27,48],[39,23]]) {
         const height=h-Math.floor(rand()*9);
         for(let i=0;i<height;i++) {
           const w=1+Math.floor(Math.min(11,i*0.65)),u=x+Math.floor(i*0.13);
           const y=53-height+i;
           box(c,u-w,y,2*w+1,1,'#231c35');
-          box(c,u-w+1,y,w,1,'#75415a');
-          box(c,u+1,y,w-1,1,'#412e47');
-          box(c,u-w,y,2,1,i<14?'#ffbc55':'#b9563e');
-          if(i<height/2) box(c,u-1,y,2,1,'#dc613c');
+          box(c,u-w+1,y,w,1,zone===3?'#8bc7ec':'#75415a');
+          box(c,u+1,y,w-1,1,zone===3?'#3878af':'#412e47');
+          box(c,u-w,y,2,1,zone===3?'#eefaff':i<14?'#ffbc55':'#b9563e');
+          if(i<height/2) box(c,u-1,y,2,1,zone===3?'#b2edff':'#dc613c');
         }
       }
-      for(let j=0;j<16;j++) oval(c,10+rand()*34,47+rand()*6,2,1,'#fa7843');
+      for(let j=0;j<16;j++) oval(c,10+rand()*34,47+rand()*6,2,1,zone===3?'#dbf8ff':'#fa7843');
     } else {
       for(let j=0;j<15;j++) {
         const x=12+rand()*30, y=37+rand()*14;
@@ -277,7 +277,7 @@ export function campDetails(c,x,y,t,r) {
 }
 
 export function atmosphere(c,r,w,h,t,ox,oy) {
-  const night=r.weather==='moon',fog=r.weather==='fog',rain=r.weather==='flood',sky=r.player.y<=13;
+  const night=r.weather==='moon',fog=r.weather==='fog',rain=r.weather==='flood',sky=distance(r.player,r.summit)<7;
   const x=w/2,y=h*0.535;
   const shade=c.createRadialGradient(x,y,18,x,y,fog?145:240);
   shade.addColorStop(0,'#ffd6930a');
@@ -301,7 +301,7 @@ export function atmosphere(c,r,w,h,t,ox,oy) {
     const v=((k*139+10000-oy*0.86+t*(rain?166:-11))%h+h)%h;
     if(rain) stroke(c,u,v,u-2,v+7,1,'#b9e7ff99');
     else if(k%5===1 && !sky) {
-      const tint=night?'#ff5368':r.zone===2?'#ffa03c':r.zone===1?'#80ffee':'#ffcc48';
+      const tint=night?'#ff5368':['#ffcc48','#80ffee','#ffa03c','#eeffff','#ffed89','#eea1ff'][r.zone];
       box(c,u,v,4,2,tint);box(c,u+2,v+Math.sin(t*4+k)*2,2,2,tint);
     } else {
       c.globalAlpha=0.55+Math.sin(t*2+k)*0.35;

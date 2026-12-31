@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRun, step, decideRelic, homeRoute } from '../docs/beyond-the-map/simulation.mjs';
 import { settle, profile, readSave, appraisal, capacity } from '../docs/beyond-the-map/progress.mjs';
 import { skies, skyFor, contractFor, suggestedSeed, guardians, learn, specialise, buildings, paths, fees, cargo, completeAtlas } from '../docs/beyond-the-map/atlas.mjs';
-import { generate, open, index, camp, summit, W, PATH, FLOOD, BACKTRACK, BRIDGE } from '../docs/beyond-the-map/world.mjs';
+import { generate, open, index, camp, W, PATH, FLOOD, BACKTRACK, BRIDGE } from '../docs/beyond-the-map/world.mjs';
 import { playTrip } from '../playtest/expedition.mjs';
 
 const idle={x:0,y:0};
@@ -42,7 +42,7 @@ test('event seeds repeat, keep an open trail and lock the observatory until all 
           queue.push(k);
         }
       }
-      assert.equal(seen.has(index(summit.x,summit.y)),unlocked);
+      assert.equal(seen.has(index(world.summit.x,world.summit.y)),unlocked);
       assert.ok(world.rooms.every(v=>seen.has(index(v.x,v.y))));
     }
     if(world.weather==='flood') assert.ok(world.flooded.length);
@@ -219,7 +219,7 @@ test('late builds can win all four trophies with real movement and bank the Nort
   const save=profile({trips:12,levels:{flask:20,glove:10,pack:10,boots:10,blade:1,rope:1},known:['leaf','sun','tide']});
   assert.ok(completeAtlas(save));
   for(const def of Object.values(guardians)) {
-    const {r,result}=playTrip(save,1928,[def.prize]);
+    const {r,result}=playTrip(save,4,[def.prize]);
     assert.equal(r.outcome,'home',def.name);
     assert.ok(result.safe && save.known.includes(def.prize));
   }
@@ -235,13 +235,13 @@ test('all postgame medals are attainable by playing from camp, and none award tw
     owned:['parry','rush','snare'],branches:{acrobat:3},path:'acrobat'
   });
   for(const [seed,goal,medal] of [
-    [23,['antler','conch','plume'],'crown'],[5,['bell','lyre'],'choir'],
-    [23,['star'],'eclipse'],[7,['leaf','tide'],'courier']
+    [2,['antler','conch','plume'],'crown'],[5,['bell','lyre'],'choir'],
+    [5,['star'],'eclipse'],[24,['leaf','tide'],'courier']
   ]) {
     if (medal==='courier') s.loadout.guard='snare';
     const {result}=playTrip(s,seed,goal);
     assert.ok(result.medals.includes(medal),medal);
   }
   assert.deepEqual(readSave(JSON.parse(JSON.stringify(s))).medals,s.medals);
-  assert.deepEqual(playTrip(s,7,['leaf','tide']).result.medals,[]);
+  assert.deepEqual(playTrip(s,24,['leaf','tide']).result.medals,[]);
 });
