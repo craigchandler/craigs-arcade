@@ -43,5 +43,16 @@
     "category": "Strategy",
     "players": 1,
     "cover": "cover.webp"
+  },
+  {
+    "id": "beyond-the-map",
+    "title": "Beyond the Map",
+    "category": "Roguelite",
+    "players": 1,
+    "cover": "cover.webp",
+    "assets": ["game.css", "game.mjs", "icons.mjs", "sprites.mjs", "render.mjs", "world.mjs", "simulation.mjs", "progress.mjs", "data.mjs", "atlas.mjs", "guardians.mjs", "art.mjs", "almanac.mjs",
+      "illustration.mjs", "terrain.mjs", "motion.mjs", "art/kit.webp", "art/camp.webp",
+      "art/gear.webp", "art/patrol.webp", "art/fringe.webp", "art/scout.webp", "art/action.webp", "art/wildlife.webp", "art/canopy.webp", "art/meadow.webp",
+      "effects.mjs", "projectiles.mjs", "art/ridge.webp", "art/bog.webp", "art/natives.webp", "art/lords.webp", "art/charms.webp", "art/finds.webp"]
   }
 ]

@@ -12,8 +12,9 @@ A little collection of mobile browser games I made for my kids and me. AI genera
 | [Turbo Tide](https://play.craigchandler.xyz/turbo-tide/) | 1 | Steer a jet ski past rocks, jump ramps and collect six bolts for a turbo boost. |
 | [Pocket Golf](https://play.craigchandler.xyz/pocket-golf/) | 1–4 | Drag back and release to putt through 18 island holes. Play solo or pass the device after each shot. |
 | [Last Light](https://play.craigchandler.xyz/last-light/) | 1 | Build and upgrade towers to repel alien ships across twelve city districts through 12 waves each. |
+| [Beyond the Map](https://play.craigchandler.xyz/beyond-the-map/) | 1 | Explore six shifting biomes, dash past monsters and bring lost seals back to camp before supplies run out. |
 
-Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
+Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Beyond the Map saves upgrades and discoveries between expeditions. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
 
 ## Run locally
 
@@ -24,6 +25,80 @@ python3 -m http.server 8080 --bind 127.0.0.1 --directory docs
 ```
 
 No build or dependency installation is needed. Opening a file directly can block the catalogue request.
+
+### Playtest Beyond the Map
+
+Open [the local game](http://127.0.0.1:8080/beyond-the-map/). Drag to move or use WASD or the arrow keys. Tap Dash or press Space to cross hazards or stun an enemy. The Home button estimates the walk back. Tap it or press H to follow the dots to camp. M opens the map, J opens the journal and Escape pauses play.
+
+[Try the Fernwood route](http://127.0.0.1:8080/beyond-the-map/#seed=840). Go north past the amber, sidestep the Bristleback’s charge and watch for the jackal’s double lunge in the next clearing. A link ending in `#seed=840` selects the starting map and uses your current character. New expeditions still roll a new seed.
+
+The illustrated panel at camp shows the forecast and the automatic contract for this seed. Tap it for the conditions, objective, reward and base buildings. Start walking to depart. Open the map to point the compass at a particular seal. After banking the Leaf seal, the map can also guide you to cursed instruments. Pause, the journal and other panels stop the clock.
+
+Camp sits at the centre of a 493 × 493 tile square. Each seed mixes all six biomes, with a different biome on each of the four starting trails. The map shows the terrain colours before you leave. Zoom in to check nearby paths and the route back. The dashed rings mark increases in risk at 24, 56, 112 and 176 m. Farther out, enemies move and recover faster, give shorter warnings and are more likely to guard caches in pairs. A creature keeps its home difficulty when it chases you.
+
+| Biome | Hazard | Native monster |
+| --- | --- | --- |
+| Fernwood | Briars catch you if you linger. | Trail jackal |
+| Mirewater | Mud slows travel and doubles supply loss. | Bog urchin |
+| Cinder Ridge | Vents glow before they erupt. | Glass skink |
+| Frostpine | Deep snow slows walking. | Drumtoad |
+| Sunfields | Hot sand triples supply loss. | Hookwing |
+| Duskwood | Spore beds pulse in short bursts. | Blightcap |
+
+Start with 45 seconds and 12 pack slots. A partial haul is worth banking. Berries restore one heart and four seconds. A seal restores eight seconds and opens blue return gates. Bring it home to record it. Near camp, look for amber and sky ore. Jade starts appearing at 24 m and becomes more common farther out. Look for deposits of sun gold and ghost lights from 40 m. The four starter gems by camp become one-coin dash sparks after the first trip. Leaving the page ends the current expedition.
+
+The map and the camp briefing show gem values in three rings around camp, at 0–23 m, 24–39 m and 40–55 m. Each ring has separate north, east, south and west sectors. Every six ordinary gems banked from one sector lower its yield by 25 percentage points, down to 25%. Values round to whole coins. Smaller gems still count towards contracts. Returning with pressed gems counts the original gems. Discarded or rescued gems leave the sector unchanged.
+
+Each new trip uses your character’s sector history across all seeds. Try another direction or push farther out for fresh deposits. Gems at 56 m or more, relics and event minerals retain full value. Safely bringing home one or more seals earns a 15-coin bonus once per expedition. After you finish a seed’s contract, replays of that seed offer an 18-coin relic hunt.
+
+Wounds carry over between trips. Returning or being rescued restores one heart, up to your current maximum. A rescue at zero hearts leaves you with one. The camp infirmary in **Upgrades → Gear** increases healing to two, three and four hearts per stay for 78, 156 and 234 coins. The second and third ranks require one and two different banked seals respectively. Shopping, changing seeds and reloading do not count as stays. Collect berries to heal in the field.
+
+At camp, choose **Pause → Reset character** to start again. Confirming erases this game’s progress in the current browser and keeps the sound setting. Other arcade saves are unaffected.
+
+Choose **Pause → Choose a seed** at camp to repeat a route. The square map generator gives old seed numbers new layouts. Previously saved characters keep their progress and start with full health if their save predates camp healing. Terrain, weather, enemies and loot use the seed. Equipment, journal progress and the first-trip tutorial can affect what you see and what contracts are available.
+
+| Seed | Conditions | Try this |
+| --- | --- | --- |
+| 42 | Clear skies | Go north to the first waystone. |
+| 43 | Great migration | Skirt a hunting pack and raid an abandoned clearing. |
+| 44 | Gold rush | Look for sun gold and gold-crested sentries. |
+| 45 | Ghost fog | Hunt ghost lights by the waystones. |
+| 46 | Flash flood | Compare a detour with an Engineer’s bridge. |
+| 47 | Blood moon | Risk double attacks for a 25% safe-return premium. |
+
+### Choose your equipment and skills
+
+Open **Upgrades** at camp. The first magnet, rucksack, canteen and boots cost 34, 36, 38 and 40 coins respectively. The second rank costs twice the first and the third costs three times the first. Later ranks increase by 30 coins each, or 16 for the longer canteen track. For example, rank two boots cost 80 coins. Two 40-coin hauls or one big forest expedition can pay for them. After a trip, **New expedition** offers a different contract and weather. You can shop before taking that offer or replay the previous seed instead.
+
+Boots, magnet and rucksack each have ten ranks. The canteen has twenty. Bank one seal to pass the halfway point and a second distinct seal for the final fifth. The machete and climbing rope unlock optional vaults.
+
+Discover and equip one skill each from Travel, Guard and Trade. Bank four treasures in a trip to train your equipped skills. Sparks don’t count. Each skill reaches rank two after two qualifying trips and rank three after five. Choose one specialisation alongside these skills. Explorer, Survivalist, Acrobat, Treasure hunter, Trapper and Engineer each have three linked techniques. Each purchase requires coins and an achievement. Swap freely at camp.
+
+Dash through an enemy when its warning turns into a gold diamond to stun it and refill your dash. A matching ward blocks one hit and its effect. Perfect counters against different foes can recharge the ward once at rank two or twice at rank three. Even after the block is spent, wards reduce chill duration, delayed damage from fire or venom, or damage from lightning. Check the field journal for the exact effect of your equipped ward.
+
+Complete contracts, study creatures by stunning them on three trips and collect sets of rare artefacts to build up camp. Your equipment, skills, journal and base stay in the current browser. Waystone blessings last one trip. The game upgrades older saves under the same storage key.
+
+### Seals and the Observatory
+
+Each seal can turn up in any biome. The Leaf seal lies 62–74 m from camp, Tide 142–152 m and Sun 222–232 m. These are straight-line distances. The actual trip depends on the paths, your tools and the return gates. The directions to the seals are always at least 90° apart when viewed from camp. Bank them over separate trips or try to reach all three on a single late-game expedition. On seed `42`, Leaf is west of camp, Tide is south-east and Sun is north-east.
+
+Steal seals from the three guardians or stay and fight for their trophies. Dash through gold armour to break a plate. When the armour turns silver, dodge the attack first and dash back during recovery. A cursed instrument wakes a wraith that can cross walls. You may leave the instrument behind.
+
+Bank all three seals across any number of trips to open the Observatory. Defeat the Astronomer and return with the North Star to unlock four optional trials in the journal. Try seed `5` to practise the late fights with fully upgraded gear.
+
+### Balance and regression checks
+
+The game uses local ES modules. Edit `data.mjs` and `atlas.mjs` for definitions, `world.mjs` for routes, `progress.mjs` for saves and payouts, and `simulation.mjs` and `guardians.mjs` for real-time behaviour. The rendering modules own the original pixel artwork, lighting and animation.
+
+- `node --test` checks connectivity, saves, movement, equipment gates, combat, techniques, trials and the finale.
+- `node playtest/balance.mjs` compares 15 objectives and builds over 36 seeds. The pilot knows the terrain and loot locations. It avoids hazards, dashes near enemies and takes short detours for berries on seal hunts. On multi-objective trips it skirts camp between goals and looks for extra berries. The direct route walks without dashing. Equipped skills in this comparison use their highest rank.
+- `node playtest/balance.mjs seals` compares the chance of banking each seal with two different equipment levels over the same 36 seeds.
+- `node playtest/pacing.mjs` compares three purchase plans over eight trips each, turning back with eight items. It reports the time to the first purchase, upgrades bought and the longest stretch without a purchase.
+- `node playtest/profit.mjs starter` compares coins banked per minute on 72 matched seeds after the tutorial. It includes rescues, the walk out of camp and the journey back. The main rate assumes three seconds between trips. The other columns use zero and six seconds. Nearby routes target gems within 24 m. The farther route aims for a gem at least 32 m away, then collects towards the same six-treasure target. Both keep incidental loot and exclude trail sparks from their target.
+- For the income comparison, replace `starter` with `basic`, `early` or `mid` to test gear. Append `extended` for 288 seeds, `sessions` for six ten-minute sessions per route or `replays` to repeat favourable seeds ten times. Sessions and replays carry progress forward without buying upgrades.
+- `node playtest/campaign.mjs` plays 48 consecutive trips from an empty save, spends earned coins and reloads progression after each trip.
+
+Scripted trials help compare balance changes. They cannot measure human enjoyment, navigation in unfamiliar terrain or touch comfort on physical devices.
 
 ## Add a game
 

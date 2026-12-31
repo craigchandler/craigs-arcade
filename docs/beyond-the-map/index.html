@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#152939">
+  <title>Beyond the Map · Craig’s Arcade</title>
+  <link rel="icon" href="../assets/arcade.svg">
+  <link rel="manifest" href="../manifest.webmanifest">
+  <link rel="stylesheet" href="game.css">
+  <script type="module" src="game.mjs"></script>
+</head>
+<body>
+  <button id="loading">Preparing camp…</button>
+  <main hidden id="game" aria-label="Beyond the Map">
+    <canvas id="world" aria-label="Explore with the arrow keys, WASD, or drag to move. Press Space to dash."></canvas>
+    <div class="shade"></div>
+    <div id="stats">
+      <div class="panel vitals">
+        <div id="hearts" aria-label="Health"></div>
+        <div id="supplies" aria-label="Supplies"><i data-icon="bolt"></i><div class="meter"><div id="fill"></div></div><b id="time">0:45</b></div>
+      </div>
+      <button id="bag" class="panel" aria-label="View pack and bank"><i data-icon="pack"></i><span id="count">0/12</span><i data-icon="coin"></i><span id="worth">0</span></button>
+      <div id="ward" class="panel" hidden></div>
+    </div>
+    <header>
+      <h1 id="title">Beyond <small>the</small> <em>Map</em></h1>
+      <button class="panel" id="brief" aria-label="View conditions and contract"></button>
+      <div id="zone" class="panel"><i data-icon="tent"></i><span id="place">Base Camp</span></div>
+      <div id="compass" class="panel" hidden><span id="needle" aria-hidden="true"></span><span id="target"></span></div>
+    </header>
+    <nav>
+      <button id="map" class="panel" aria-label="Map" title="Map (M)"><i data-icon="map"></i></button>
+      <button id="journal" class="panel" aria-label="Journal" title="Journal (J)"><i data-icon="book"></i></button>
+      <button id="pause" class="panel" aria-label="Pause" title="Pause (Esc)"><i data-icon="pause"></i></button>
+    </nav>
+    <div id="boss" class="panel" hidden></div>
+    <div id="hint" class="panel" role="status" hidden></div>
+    <button id="shop" class="gold"><i data-icon="hammer"></i>Upgrades</button>
+    <button id="home" class="panel" hidden aria-pressed="false"><i data-icon="tent"></i><span>Trail home</span></button>
+    <div id="keys" class="panel"><kbd>WASD</kbd> Move <kbd>Space</kbd> Dash</div>
+    <div id="stick"><div id="knob"></div></div>
+    <button id="dash" aria-label="Dash" title="Dash (Space)"><span><i data-icon="dash"></i><span id="dashLabel">Dash</span></span></button>
+    <div id="ending" role="status"></div>
+    <noscript>Beyond the Map requires JavaScript.</noscript>
+  </main>
+  <dialog id="sheet" aria-labelledby="heading">
+    <div class="sheet-head"><h2 id="heading"></h2><span id="wallet" hidden><i data-icon="coin"></i><b id="balance"></b></span><button id="close" aria-label="Close">×</button></div>
+    <section id="content"></section>
+    <footer><a href="../">Back to arcade</a></footer>
+  </dialog>
+</body>
+</html>
