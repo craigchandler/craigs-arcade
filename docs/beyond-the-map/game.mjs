@@ -5,7 +5,8 @@ import { paintCards, placard, briefing, fieldNotes, branches, gemSurvey } from '
 import { camp, dangerTier, region, distance } from './world.mjs';
 import { decideRelic, STEP, dashLimit, profile, purchase, settle, step, createRun, value, capacity, choose, cooldown, speed, homeRoute, journalKeys } from './simulation.mjs';
 import { renderer, drawMap } from './render.mjs';
-import { decorate, logo } from './icons.mjs';
+import { decorate } from './icons.mjs';
+import { loadArt } from './illustration.mjs';
 
 const $ = id => document.getElementById(id);
 const storageKey = 'beyond-the-map.v1';
@@ -36,13 +37,23 @@ const row = (title,note,extra = '') =>
   '<div class="row"><div class="details">' + title + '<small>' + note + '</small></div>' + extra + '</div>';
 const money = amount => icon('coin') + ' ' + amount;
 
-let run = createRun(nextSeed(),save), screen = '', result;
+// A shared seed link affects just this departure. Future trips stay random.
+const seedLink = location.hash.match(/^#seed=(\d{1,6})$/);
+let run = createRun(seedLink ? Number(seedLink[1]) : nextSeed(),save), screen = '', result, ending;
 let pin='', track = false, route = [], lastTile, alarm = false, fx = [], time = 0;
 let pointer = null, stickX = 0, stickY = 0, audio;
-const draw = renderer($('world'));
-
+if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('../sw.js').catch(() => {});
+try {
+  await loadArt();
+} catch (err) {
+  $('loading').textContent='Artwork unavailable. Tap to retry.';
+  $('loading').onclick=()=>location.reload();
+  throw err;
+}
 decorate();
-logo($('title'));
+$('loading').hidden=true;
+$('game').hidden=false;
+const draw = renderer($('world'));
 const touch = () => $('game').classList.add('touch');
 if (matchMedia('(pointer:coarse)').matches || navigator.maxTouchPoints) touch();
 
@@ -353,8 +364,20 @@ function finish() {
   result = settle(run,save);
   result.nextSeed = suggestedSeed(nextSeed(),save,run);
   persist();
-  sound(result.safe ? 'bank' : 'hit');
-  show('end');
+  if (result.safe || run.outcome==='rescue') {
+    sound(result.safe ? 'bank' : 'hit');
+    show('end');
+    return;
+  }
+  // Settle immediately, including when the page is hidden mid-animation.
+  // No more simulation steps or menu actions until the result is shown.
+  resetInput();
+  screen='ending';
+  ending={age:0,exhausted:run.outcome==='supplies'};
+  $('game').inert=true;
+  $('ending').textContent=ending.exhausted?'Out of supplies':'Explorer down';
+  $('game').classList.add('ending');
+  if (ending.exhausted) sound('warn');
 }
 function dismiss() {
   if (screen === 'reset') return show('pause');
@@ -575,7 +598,7 @@ function hud() {
   setText($('count'),run.bag.length + '/' + capacity(run));
   setText($('worth'),run.active ? value(run) : save.bank);
   setText($('time'),clock(Math.ceil(Math.max(0,run.supplies))));
-  $('fill').style.width = 100*run.supplies/run.start + '%';
+  $('fill').style.width = Math.max(0,100*run.supplies/run.start) + '%';
   $('supplies').classList.toggle('low',alarm);
   const hearts = $('hearts');
   const status = maxHealth(run) + '-' + p.blocks + '-' + run.kit;
@@ -598,7 +621,17 @@ const held = (a,b) => Number(keys.has(a) || keys.has(b));
 function frame(ms) {
   const elapsed = Math.max(0,Math.min(0.1,(ms-last)/1000));
   last = ms;
-  if (!screen) {
+  if (screen==='ending') {
+    ending.age+=elapsed;
+    draw(run,time,[],[],ending);
+    if(ending.age>=1.5) {
+      $('game').inert=false;
+      $('game').classList.remove('ending');
+      $('ending').textContent='';
+      ending=null;
+      show('end');
+    }
+  } else if (!screen) {
     time += elapsed;
     debt += elapsed;
     input.x = stickX || held('d','arrowright')-held('a','arrowleft');
@@ -615,7 +648,7 @@ function frame(ms) {
         const text = e.text || (e.worth ? 'Small ' + info.name.toLowerCase() : info.name) + (info.value ? ' +' + (e.worth ?? info.value) : '');
         fx.push({...e,text,born:time});
       }
-      if (['bonus','snap'].includes(e.type)) fx.push({...e,born:time});
+      if (['bonus','snap','stun'].includes(e.type)) fx.push({...e,born:time});
     }
     run.events.length = 0;
     fx = fx.filter(f => time-f.born < (f.type === 'snap' ? 0.23 : 1.1));
@@ -628,5 +661,4 @@ function frame(ms) {
   requestAnimationFrame(frame);
 }
 let last = performance.now(), debt = 0;
-if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('../sw.js').catch(() => {});
 requestAnimationFrame(frame);

@@ -1,3 +1,4 @@
+import { portrait } from './illustration.mjs';
 import { campHealing, maxHealth } from './progress.mjs';
 import { feats, paths, fees, skies, guardians, buildings, books, studied } from './atlas.mjs';
 import { monsters, loot, campLoot, gemGrade, ringLabel } from './data.mjs';
@@ -7,7 +8,7 @@ import { monarch, landscape } from './art.mjs';
 export function paintCards(root,r) {
   for (const el of root.querySelectorAll('[data-art]')) {
     const id=el.dataset.art;
-    el.replaceChildren(id==='sky'?landscape(r.weather):guardians[id]?monarch(id,1):monsters[id]?monster(id):treasure(id));
+    el.replaceChildren(portrait(id) || (id==='sky'?landscape(r.weather):guardians[id]?monarch(id,1):monsters[id]?monster(id):treasure(id)));
   }
 }
 

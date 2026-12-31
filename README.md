@@ -28,6 +28,8 @@ No build or dependency installation is needed. Opening a file directly can block
 
 Open [the local prototype](http://127.0.0.1:8080/beyond-the-map/). Drag to move or use WASD or the arrow keys. Tap Dash or press Space to cross hazards or stun an enemy. The Home button estimates the walk back. Tap it or press H to follow the dots to camp. M opens the map, J opens the journal and Escape pauses play.
 
+[Try the Fernwood route](http://127.0.0.1:8080/beyond-the-map/#seed=840). Go north past the amber, sidestep the Bristleback’s charge and watch for the jackal’s double lunge in the next clearing. A link ending in `#seed=840` selects the starting map and uses your current character. New expeditions still roll a new seed.
+
 The illustrated panel at camp shows the forecast and the automatic contract for this seed. Tap it for the conditions, objective, reward and base buildings. Start walking to depart. Open the map to point the compass at a particular seal. After banking the Leaf seal, the map can also guide you to cursed instruments. Pause, the journal and other panels stop the clock.
 
 Camp sits at the centre of a 493 × 493 tile square. Each seed mixes all six biomes, with a different biome on each of the four starting trails. The map shows the terrain colours before you leave. Zoom in to check nearby paths and the route back. The dashed rings mark increases in risk at 24, 56, 112 and 176 m. Farther out, enemies move and recover faster, give shorter warnings and are more likely to guard caches in pairs. A creature keeps its home difficulty when it chases you.
