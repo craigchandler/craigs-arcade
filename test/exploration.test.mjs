@@ -32,10 +32,18 @@ test('a centred square with four trails, shifting climates, native species and r
       return zone;
     });
     assert.equal(new Set(nearby).size,4);
+    const bearings = [];
     sealQuests.forEach((q,i)=>{
       const seal = world.items.find(it=>it.kind===q.seal);
       const metres = distance(seal,camp);
       assert.ok(metres>=q.min && metres<q.max);
+      const bearing = Math.atan2(seal.y-camp.y,seal.x-camp.x);
+      for (const other of bearings) {
+        const delta=Math.abs(other-bearing);
+        assert.ok(Math.min(delta,2*Math.PI-delta)>=Math.PI/2-1e-10,'seal spacing on seed '+seed);
+      }
+      bearings.push(bearing);
+      assert.ok(open(world.ground[index(seal.x,seal.y)],{}));
       sealBiomes[i].add(region(world,seal.x,seal.y));
       assert.ok(world.bosses.some(b=>b.kind===q.guardian && distance(b,seal)<2));
     });
@@ -50,6 +58,20 @@ test('a centred square with four trails, shifting climates, native species and r
   }
   for (const variants of [...exits,...sealBiomes]) assert.equal(variants.size,biomes.length);
   assert.equal(peakSides.size,4);
+});
+
+test('the three seals retain their original radii on previously aligned worlds',()=>{
+  // Offsets from camp in the previous square generator.
+  for (const [seed,offsets] of [
+    [42,[[64,-17],[128,-65],[193,-111]]],
+    [11,[[-64,0],[31,-145],[-177,145]]]
+  ]) {
+    const world=generate(seed);
+    sealQuests.forEach(({seal},i)=>{
+      const item=world.items.find(it=>it.kind===seal);
+      assert.ok(Math.abs(distance(item,camp)-Math.hypot(...offsets[i]))<1e-8,seal);
+    });
+  }
 });
 
 test('a fresh character can leave and bank a find in each direction',()=>{

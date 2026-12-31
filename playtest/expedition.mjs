@@ -30,6 +30,8 @@ function path(r,dest,careful) {
   const queue = [start];
   // No route beyond the best known target can lower its cost. Avoid
   // flooding the whole square on every step of a short collection run.
+  const avoidCamp = gathering || (r.touring && dest!==camp);
+  const clearance = r.touring ? 2 : 1;
   const targets = new Set(gathering ? dest.map(at) : [at(dest)]);
   let best = Infinity;
   cost[start] = 0;
@@ -39,7 +41,7 @@ function path(r,dest,careful) {
     if (cost[a]>=best) continue;
     for (const n of neighbours(a)) {
       if (!open(r.ground[n],r.levels)) continue;
-      const nearTent = gathering && r.active && Math.abs(n%W-camp.x)<2 && Math.abs(Math.floor(n/W)-camp.y)<2;
+      const nearTent = avoidCamp && r.active && Math.abs(n%W-camp.x)<=clearance && Math.abs(Math.floor(n/W)-camp.y)<=clearance;
       const penalty = nearTent ? 250 : careful && r.ground[n] === DANGER ? 8 : 0;
       if (cost[a]+1+penalty < cost[n]) {
         cost[n] = cost[a]+1+penalty;
@@ -57,6 +59,18 @@ function path(r,dest,careful) {
   return {route:points.reverse(),target};
 }
 
+// On multi-objective routes dash on open stretches. Save the charge
+// when it would run out directly in front of another guard.
+function dashOpening(r,p,x,y,forage) {
+  const enemies=nearby(r).enemies;
+  // Snare users need the dash ready when they reach an enemy.
+  if (!r.touring || r.skills.snare) return enemies.some(m=>Math.abs(m.y-p.y)<6 && distance(m,p)<(forage ? 3.25 : 5.8));
+  return !enemies.some(m=>{
+    const d=distance(m,p), dx=m.x-p.x, dy=m.y-p.y;
+    return d>3.25 && d<7 && Math.abs(dx*y-dy*x)<2 && dx*x+dy*y>0;
+  });
+}
+
 function follow(r,dest,careful,forage = false) {
   const {route,target} = path(r,dest,careful), p = r.player;
   let ticks = 0;
@@ -64,10 +78,13 @@ function follow(r,dest,careful,forage = false) {
     assert.ok(++ticks < 30000, 'No progress on seed ' + r.seed);
     // Keep bag targets stable when comparing capacity upgrades.
     if (r.offer) decideRelic(r,r.offer===target);
-    if (r.choice) choose(r,r.choice.includes('ward') ? 'ward' : r.choice.find(id => id !== 'satchel'));
-    // On long trips take a short detour for visible berries when hurt.
+    if (r.choice) {
+      const prefer = r.touring ? ['wind','wings','orchard','focus','crossing','mend','ward','honey'] : ['ward'];
+      choose(r,prefer.find(k=>r.choice.includes(k)) || r.choice.find(k=>k!=='satchel'));
+    }
+    // Visit visible berries for healing or to extend a long trip.
     if (target.taken) return;
-    if (forage && p.health < maxHealth(r) && ticks % 20 === 1) {
+    if (forage && (p.health < maxHealth(r) || (r.touring && r.start-r.supplies>5)) && ticks % 20 === 1) {
       const berry = nearby(r).items.find(it => it.kind === 'fruit' && !it.taken && distance(it,p) < 3.5);
       if (berry && path(r,berry,true).route.length <= 5) {
         follow(r,berry,true);
@@ -81,7 +98,7 @@ function follow(r,dest,careful,forage = false) {
     const ahead = route[i+2];
     const straight = ahead && Math.hypot(ahead.x-p.x-2.8*x,ahead.y-p.y-2.8*y)<0.55;
     const dash = careful && straight && p.charges && !p.dash &&
-      nearby(r).enemies.some(m => Math.abs(m.y-p.y)<6 && distance(m,p)<(forage ? 3.25 : 5.8));
+      dashOpening(r,p,x,y,forage);
     step(r,{x,y,dash});
     if (dash) {
       walk(r,13,x,y);
@@ -144,6 +161,7 @@ export function expedition(seed,levels,careful,goals,loadout = {}) {
 export function playTrip(save,seed,goals,careful = true) {
   const r = createRun(seed,save);
   r.elapsed = r.furthest = 0;
+  r.touring = Array.isArray(goals) && goals.length>1;
   // Custom routes and fixed destinations share the same movement, foraging
   // and return logic. A number tells the pilot when to stop filling its pack.
   const target = goals === 'full' ? capacity(r) : goals === 'short' ? 6 : goals;

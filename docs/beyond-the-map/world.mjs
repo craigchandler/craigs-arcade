@@ -92,6 +92,59 @@ function climates(seed) {
   return zones;
 }
 
+// Project each seed's original seal distance onto nearby clearings. The
+// inner five by five tiles of a guardian clearing are always walkable.
+function sealSites(rooms,origin,quest) {
+  const options=[];
+  function add(room,x,y) {
+    const detour=Math.max(0,room.steps-quest.steps);
+    const change=Math.abs(room.steps-origin.steps)+distance(room,{x,y});
+    options.push({x,y,room,detour,change});
+  }
+  for (const room of rooms) {
+    if (Math.abs(room.metres-origin.metres)>2) continue;
+    const scale=origin.metres/room.metres;
+    add(room,camp.x+(room.x-camp.x)*scale,camp.y+(room.y-camp.y)*scale);
+  }
+
+  // Every quarter turn lands within two tiles of a clearing centre, even
+  // with grid jitter. Together the rotations guarantee a separated trio.
+  let dx=origin.x-camp.x, dy=origin.y-camp.y;
+  for (let turn=0;turn<4;turn++) {
+    const col=radius+Math.round(dx/spacing), row=radius+Math.round(dy/spacing);
+    add(rooms[row*side+col],camp.x+dx,camp.y+dy);
+    [dx,dy]=[-dy,dx];
+  }
+  return options;
+}
+
+function spreadSeals(rooms,anchors) {
+  // A non-positive dot product means at least 90° between camp bearings.
+  const apart = (a,b) => (a.x-camp.x)*(b.x-camp.x)+(a.y-camp.y)*(b.y-camp.y)<=0;
+  const [leaves,tides,suns]=anchors.map((room,i)=>sealSites(rooms,room,sealQuests[i]));
+  // Try the original Leaf site first. Only move it if this avoids a detour
+  // beyond a quest's trail budget. Score whole trios to avoid dead ends.
+  leaves.sort((a,b)=>a.change-b.change);
+  let best, detour=Infinity, change=Infinity;
+  for (const a of leaves) {
+    for (const b of tides) {
+      if (!apart(a,b)) continue;
+      for (const c of suns) {
+        if (!apart(a,c) || !apart(b,c)) continue;
+        const extra=a.detour+b.detour+c.detour;
+        const delta=a.change+b.change+c.change;
+        if (extra<detour || (extra===detour && delta<change)) {
+          best=[a,b,c];
+          detour=extra;
+          change=delta;
+        }
+      }
+    }
+    if (detour===0) break;
+  }
+  return best;
+}
+
 export function generate(seed, tutorial = true, unlocked = false, harvest = []) {
   const weather = skyFor(seed), rollEvent = randomSource(seed ^ 0x913df2);
   const bosses = [], shortcuts = [], flooded = [];
@@ -217,29 +270,32 @@ export function generate(seed, tutorial = true, unlocked = false, harvest = []) 
     const best = Math.min(...candidates.map(r=>r.steps));
     return pick(candidates.filter(r=>r.steps<=best+extra));
   }
-  // Some seeds offer a chain of objectives on one journey. Others ask
-  // the player to choose a direction and return for a different seal.
-  const chain = randomSource(seed ^ 0x923452)() < 0.5;
-  let last;
+  // Reproduce the original three distance rolls before assigning bearings.
+  // The shorter route variant used nearby rooms to roll the next distance.
+  const short = randomSource(seed ^ 0x923452)() < 0.5;
+  const anchors = [];
   for (const q of sealQuests) {
     const band = rooms.filter(r=>r.metres>=q.min && r.metres<q.max);
     const direct = band.filter(r=>r.steps<=q.steps);
     let options = direct.length ? direct : band;
-    // The former one-way map put the first seal about six trails away.
-    // Keep some direct approaches for a fast, unupgraded starting run.
-    if (!last && !chain) {
+    const last = anchors.at(-1);
+    if (!last && !short) {
       const winding = options.filter(r=>r.steps>=6);
       if (winding.length) options=winding;
     }
-    if (chain && last) {
+    if (short && last) {
       const nearest = Math.min(...options.map(r=>distance(r,last)));
       options = options.filter(r=>distance(r,last)<=nearest+spacing);
     }
-    const room = pick(options);
-    last = room;
-    room.seal = q.seal;
-    place(q.seal,room.x,room.y);
-    bosses.push(makeBoss(q.guardian,room.x,room.y-1));
+    anchors.push(pick(options));
+  }
+  const sites = spreadSeals(rooms,anchors);
+  for (const [i,{room,x,y}] of sites.entries()) {
+    const q=sealQuests[i];
+    room.seal=q.seal;
+    place(q.seal,x,y);
+    // Guard from the inside of the clearing, away from solid cover.
+    bosses.push(makeBoss(q.guardian,x,y+(y<room.y ? 1 : -1)));
   }
   const firstStone = exits[(seed+1) % exits.length];
   const stones = [rooms[firstStone]];
@@ -348,6 +404,11 @@ export function generate(seed, tutorial = true, unlocked = false, harvest = []) 
     }
     // Loot sits in different pockets of the clearing, off solid cover.
     const pockets = [[0,-2],[0,2],[-3,-1],[3,1],[-1,3],[1,-3],[-3,1],[3,-1]];
+    if (seal) {
+      const pickup=sites.find(site=>site.room===room);
+      const overlap=pockets.findIndex(pair=>distance(point(...pair),pickup)<0.85);
+      if (overlap>=0) pockets.splice(overlap,1);
+    }
     const scatter = kind => {
       const pos = point(...pockets.splice(between(0,pockets.length-1),1)[0]);
       place(kind,pos.x,pos.y);
@@ -365,7 +426,9 @@ export function generate(seed, tutorial = true, unlocked = false, harvest = []) 
       spawn(room,kind,point(-1,-1),vertical);
       spawn(room,pick(pool.filter(k=>k!==kind)),point(1,1),vertical);
     } else if (seal) {
-      spawn(room,kind,point(1,1),vertical);
+      const escort=point(1,1);
+      const crowded=bosses.some(b=>distance(b,escort)<1) || sites.some(s=>distance(s,escort)<1);
+      spawn(room,kind,crowded ? point(-1,-1) : escort,vertical);
       for (let dx=-2;dx<=2;dx++) for (let dy=-2;dy<=2;dy++)
         ground[index(x+dx,y+dy)]=GRASS;
     } else spawn(room,kind,point(0,0),vertical);

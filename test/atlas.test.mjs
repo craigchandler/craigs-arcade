@@ -219,7 +219,7 @@ test('late builds can win all four trophies with real movement and bank the Nort
   const save=profile({trips:12,levels:{flask:20,glove:10,pack:10,boots:10,blade:1,rope:1},known:['leaf','sun','tide']});
   assert.ok(completeAtlas(save));
   for(const def of Object.values(guardians)) {
-    const {r,result}=playTrip(save,4,[def.prize]);
+    const {r,result}=playTrip(save,5,[def.prize]);
     assert.equal(r.outcome,'home',def.name);
     assert.ok(result.safe && save.known.includes(def.prize));
   }
@@ -231,17 +231,17 @@ test('all postgame medals are attainable by playing from camp, and none award tw
     levels:{boots:10,glove:10,flask:20,pack:10,blade:1,rope:1},
     known:['leaf','tide','sun','star','antler','conch','plume','moon','pearl','crown','bell','lyre','horn'],
     contracts:6,research:{bud:3,boar:3,mantis:3,cap:3,slime:3},trips:32,
-    loadout:{guard:'parry',travel:'rush'},practice:{parry:5,rush:5,snare:5},
-    owned:['parry','rush','snare'],branches:{acrobat:3},path:'acrobat'
+    loadout:{guard:'kit',travel:'rush'},practice:{kit:5,rush:5,snare:5},
+    owned:['kit','rush','snare'],branches:{acrobat:3},path:'acrobat'
   });
   for(const [seed,goal,medal] of [
-    [2,['antler','conch','plume'],'crown'],[5,['bell','lyre'],'choir'],
-    [5,['star'],'eclipse'],[24,['leaf','tide'],'courier']
+    [35,['antler','conch','plume'],'crown'],[2,['bell','lyre'],'choir'],
+    [17,['star'],'eclipse'],[110,['leaf','tide'],'courier']
   ]) {
     if (medal==='courier') s.loadout.guard='snare';
     const {result}=playTrip(s,seed,goal);
     assert.ok(result.medals.includes(medal),medal);
   }
   assert.deepEqual(readSave(JSON.parse(JSON.stringify(s))).medals,s.medals);
-  assert.deepEqual(playTrip(s,24,['leaf','tide']).result.medals,[]);
+  assert.deepEqual(playTrip(s,110,['leaf','tide']).result.medals,[]);
 });

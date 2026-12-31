@@ -74,18 +74,18 @@ Complete contracts, study creatures by stunning them on three trips and collect 
 
 ### Seals and the Observatory
 
-Each seal can turn up in any biome. The Leaf seal lies 62–74 m from camp, Tide 142–152 m and Sun 222–232 m. These are straight-line distances. The actual trip depends on the paths, your tools and the return gates. Some seeds line up the seals for one long journey. Others favour separate expeditions.
+Each seal can turn up in any biome. The Leaf seal lies 62–74 m from camp, Tide 142–152 m and Sun 222–232 m. These are straight-line distances. The actual trip depends on the paths, your tools and the return gates. The directions to the seals are always at least 90° apart when viewed from camp. Bank them over separate trips or try to reach all three on a single late-game expedition. On seed `42`, Leaf is west of camp, Tide is south-east and Sun is north-east.
 
 Steal seals from the three guardians or stay and fight for their trophies. Dash through gold armour to break a plate. When the armour turns silver, dodge the attack first and dash back during recovery. A cursed instrument wakes a wraith that can cross walls. You may leave the instrument behind.
 
-Bank all three seals across any number of trips to open the Observatory. Defeat the Astronomer and return with the North Star to unlock four optional trials in the journal. Try seed `4` to practise the late fights with fully upgraded gear.
+Bank all three seals across any number of trips to open the Observatory. Defeat the Astronomer and return with the North Star to unlock four optional trials in the journal. Try seed `5` to practise the late fights with fully upgraded gear.
 
 ### Balance and regression checks
 
 The game uses local ES modules. Edit `data.mjs` and `atlas.mjs` for definitions, `world.mjs` for routes, `progress.mjs` for saves and payouts, and `simulation.mjs` and `guardians.mjs` for real-time behaviour. The rendering modules own the original pixel artwork, lighting and animation.
 
 - `node --test` checks connectivity, saves, movement, equipment gates, combat, techniques, trials and the finale.
-- `node playtest/balance.mjs` compares 15 objectives and builds over 36 seeds. The pilot knows the terrain and loot locations. It avoids hazards, dashes near enemies and takes short detours for berries on seal hunts. The direct route walks without dashing. Equipped skills in this comparison use their highest rank.
+- `node playtest/balance.mjs` compares 15 objectives and builds over 36 seeds. The pilot knows the terrain and loot locations. It avoids hazards, dashes near enemies and takes short detours for berries on seal hunts. On multi-objective trips it skirts camp between goals and looks for extra berries. The direct route walks without dashing. Equipped skills in this comparison use their highest rank.
 - `node playtest/balance.mjs seals` compares the chance of banking each seal with two different equipment levels over the same 36 seeds.
 - `node playtest/pacing.mjs` compares three purchase plans over eight trips each, turning back with eight items. It reports the time to the first purchase, upgrades bought and the longest stretch without a purchase.
 - `node playtest/profit.mjs starter` compares coins banked per minute on 72 matched seeds after the tutorial. It includes rescues, the walk out of camp and the journey back. The main rate assumes three seconds between trips. The other columns use zero and six seconds. Nearby routes target gems within 24 m. The farther route aims for a gem at least 32 m away, then collects towards the same six-treasure target. Both keep incidental loot and exclude trail sparks from their target.

@@ -131,12 +131,12 @@ test('two good short hauls or one strong forest run can buy the second boots ran
   assert.ok(purchase(opening,'boots'));
   assert.equal(opening.bank,0);
   const local=reload(opening), deep=reload(opening);
-  assert.equal(playTrip(local,15,gather(6)).result.amount,51);
+  assert.equal(playTrip(local,11,gather(6)).result.amount,49);
   assert.ok(!purchase(local,'boots'));
-  assert.equal(playTrip(local,3,gather(6)).result.amount,29);
+  assert.equal(playTrip(local,0,gather(6)).result.amount,31);
   assert.ok(purchase(local,'boots'));
   assert.equal(local.bank,0);
-  assert.ok(playTrip(deep,0,['leaf']).result.amount>=80);
+  assert.ok(playTrip(deep,1,['leaf']).result.amount>=80);
   assert.ok(purchase(deep,'boots'));
   assert.equal(deep.levels.boots,2);
 });
