@@ -60,6 +60,9 @@ button:enabled:active{transform:translateY(2px)}
 #hearts:not(:has(.shieldCount,b)):after{transform:scaleX(-1)}
 #hearts i{min-width:0;flex-shrink:1}
 #hearts canvas{width:28px}
+#hearts [data-icon="heart"] canvas{
+  mask-image:linear-gradient(90deg,#000 var(--fraction,100%),#0003 var(--fraction,100%));
+}
 #hearts .empty{opacity:.35;filter:grayscale(1)}
 #supplies{gap:6px;margin-top:5px;font-variant-numeric:tabular-nums}
 #supplies i{width:15px}
@@ -96,6 +99,11 @@ nav i{width:100%}
 #keys{white-space:nowrap}
 kbd{font:700 14px DM,system-ui;background:#fff1cb;color:#253045;text-shadow:none;padding:3px 7px;border-radius:4px;box-shadow:0 2px 0 #c79a64;letter-spacing:.03em}
 kbd+kbd{margin-left:12px}
+#hint.condition{border-color:var(--tint);overflow:hidden;isolation:isolate}
+#hint.condition::after{
+  content:"";position:absolute;bottom:0;left:0;width:var(--remaining);height:3px;
+  background:var(--tint)
+}
 #hint{max-width:460px;width:max-content;max-inline-size:min(460px,calc(100% - 340px))}
 #shop,#home{left:var(--left);bottom:var(--bottom);min-height:52px;font-size:17px}
 #shop i,#home i{width:28px}

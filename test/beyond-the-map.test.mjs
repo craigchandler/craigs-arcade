@@ -286,9 +286,11 @@ test('Blightcap commits to a target and the pool outlasts the dodge', () => {
   assert.equal(r.fields.length,1);
   assert.equal(distance(spot,r.fields[0]),0);
   walk(r,45,0,-1);
-  assert.equal(r.player.health,MAX_HP-1);
+  assert.equal(r.player.health,MAX_HP-0.25);
+  assert.equal(r.player.condition.element,'venom');
   r.enemies = [];
-  walk(r,170);
+  walk(r,190,0,1);
+  assert.equal(r.player.health,MAX_HP-1);
   assert.equal(r.fields.length,0);
 });
 
@@ -297,6 +299,9 @@ test('Hookwing cleaves in front and leaves an escape behind it', () => {
   behind.player.x = 39;
   walk(behind,60);
   walk(front,60);
+  assert.equal(front.player.health,MAX_HP-0.5);
+  assert.equal(front.player.condition.element,'fire');
+  walk(front,72);
   assert.equal(front.player.health,MAX_HP-1);
   assert.equal(behind.player.health,MAX_HP);
 });

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { elements, monsters, training } from '../docs/beyond-the-map/data.mjs';
+import { elements, hazards, monsters, training } from '../docs/beyond-the-map/data.mjs';
 import { profile, readSave, purchase, equip, settle } from '../docs/beyond-the-map/progress.mjs';
 import { attackElement } from '../docs/beyond-the-map/atlas.mjs';
 import { createRun, step, STEP } from '../docs/beyond-the-map/simulation.mjs';
-import { DANGER, PATH, WOOD, index } from '../docs/beyond-the-map/world.mjs';
+import { DANGER, PATH, WOOD, camp, index } from '../docs/beyond-the-map/world.mjs';
 
 const idle={x:0,y:0};
 function arena(guard,practice=0) {
@@ -68,21 +68,29 @@ test('the fire cone respects facing, invulnerability and shield priority',()=>{
   cast(r,'gecko',3);
   assert.equal(r.fields.length,2);
   assert.equal(p.blocks,0);
+  assert.equal(p.condition,null);
   p.immune=0;
   step(r,idle);
+  assert.equal(p.health,hp-0.5);
+  assert.equal(p.condition.element,'fire');
+  for(let i=0;i<72;i++) step(r,idle);
   assert.equal(p.health,hp-1);
+  assert.equal(p.condition,null);
 });
 
 test('waves only strike at the front and changing elements does not spend the wrong ward',()=>{
   const r=arena('frostWard'), hp=r.player.health;
   cast(r,'cap',3);
-  assert.equal(r.player.health,hp-1);
+  assert.equal(r.player.health,hp-0.25);
   assert.ok(r.ward.ready);
-  r.fields=[]; r.player.immune=0;
+  r.fields=[]; r.enemies=[];
+  for(let i=0;i<180;i++) step(r,idle);
+  assert.equal(r.player.health,hp-1);
   cast(r,'toad',3);
   assert.ok(r.ward.ready);
   for(let i=0;i<60;i++) step(r,idle);
   assert.ok(!r.ward.ready);
+  assert.equal(r.player.condition,null);
   assert.equal(r.player.health,hp-1);
   r.player.immune=0;
   step(r,idle);
@@ -197,4 +205,138 @@ test('practice earns recharges only on a new perfect counter after spending the 
     assert.equal(r.ward.ready,count===2);
     assert.equal(r.ward.left,0);
   }
+});
+
+function ticks(r,count,input=idle) {
+  for(let i=0;i<count;i++) step(r,input);
+}
+
+test('all eight marked lightning lanes match the swept hit radius, including between ticks',()=>{
+  const r=arena('vest');
+  const m={kind:'urchin',x:36,y:210,state:'idle',time:0,angle:0};
+  r.enemies=[m];
+  step(r,idle);
+  assert.equal(m.volley.length,8);
+  const paths=m.volley;
+  // Put the player halfway between samples of a bolt travelling at 20 m/s.
+  for(const ray of paths) for(const offset of [-0.001,0.001]) {
+    const d=12.5*STEP*elements.storm.boltSpeed;
+    const cross=ray.radius+offset;
+    Object.assign(r.player,{x:m.x+d*ray.dx-cross*ray.dy,y:m.y+d*ray.dy+cross*ray.dx,immune:0,blocks:1});
+    Object.assign(m,{state:'aim',time:STEP,volley:paths});
+    const hits=r.hits;
+    ticks(r,26);
+    assert.equal(r.hits-hits,Number(offset<0));
+  }
+});
+
+test('cover shortens just the affected warning and projectile',()=>{
+  const r=arena('stormWard');
+  const m={kind:'idol',x:38,y:210,state:'idle',time:0};
+  r.enemies=[m];
+  r.ground[index(42,210)]=WOOD;
+  step(r,idle);
+  const [centre,left,right]=m.volley;
+  assert.ok(centre.range<3.5 && centre.range>3.3);
+  assert.equal(left.range,monsters.idol.range);
+  assert.equal(right.range,monsters.idol.range);
+  r.player.x=44;
+  m.time=STEP;
+  step(r,idle);
+  assert.equal(r.shots[0].range,centre.range);
+  ticks(r,25);
+  assert.equal(r.hits,0);
+});
+
+test('vents and spores extend beyond the tile and hit only once where patches overlap',()=>{
+  for(const [zone,id] of [[2,'vent'],[5,'spores']]) {
+    const r=arena('vest'), def=hazards[id];
+    r.player.blocks=0;
+    r.ground[index(40,210)]=DANGER;
+    r.zones[index(40,210)]=zone;
+    r.player.x=40+def.radius+0.01;
+    step(r,idle);
+    assert.equal(r.hits,0);
+    r.player.x-=0.02;
+    assert.ok(r.player.x>40.5);
+    step(r,idle);
+    assert.equal(r.hits,1);
+    assert.equal(r.player.condition.element,def.element);
+    r.ground[index(41,210)]=DANGER;
+    r.zones[index(41,210)]=zone;
+    r.player.x=40.5;
+    r.time=def.period-0.1;
+    r.player.immune=0;
+    step(r,idle);
+    assert.equal(r.hits,1,'no damage on the warning');
+    ticks(r,10);
+    assert.equal(r.hits,2,'two overlapping bursts give one hit');
+  }
+});
+
+test('a dash extinguishes fire and a berry stops the remaining venom ticks',()=>{
+  const r=arena('cloak'), p=r.player;
+  cast(r,'mantis',3);
+  step(r,{x:1,y:0,dash:true});
+  assert.equal(p.condition,null);
+  ticks(r,110);
+  assert.equal(p.health,3.5);
+  Object.assign(p,{x:40,y:210});
+  cast(r,'bud',1.5);
+  assert.equal(p.health,3.25);
+  r.enemies=[];
+  ticks(r,60);
+  assert.equal(p.health,3);
+  r.items=[{kind:'fruit',x:p.x,y:p.y}];
+  step(r,idle);
+  assert.equal(p.condition,null);
+  ticks(r,180);
+  assert.equal(p.health,4);
+  assert.equal(r.hits,2);
+});
+
+test('chill reduces walking speed for 1.5s, without stacking with snow or reducing a dash',()=>{
+  const r=arena('cloak'), p=r.player;
+  r.fields=[{kind:'toad',x:p.x-1,y:p.y,age:0.22,radius:0}];
+  step(r,idle);
+  r.fields=[];
+  assert.equal(p.condition.element,'frost');
+  const right={x:1,y:0};
+  const moved=input=>{const start=p.x;step(r,input);return p.x-start;};
+  assert.ok(Math.abs(moved(right)-3.15*STEP*0.8)<1e-8);
+  const i=index(p.x,p.y);
+  r.ground[i]=DANGER; r.zones[i]=3;
+  assert.ok(Math.abs(moved(right)-3.15*STEP*hazards.snow.slow)<1e-8);
+  assert.ok(Math.abs(moved({...right,dash:true})-11.7*STEP)<1e-8);
+  ticks(r,87);
+  assert.equal(p.condition,null);
+  assert.ok(Math.abs(moved(right)-3.15*STEP)<1e-8);
+});
+
+test('venom ticks respect pause, last stand, camp recovery and fractional save health',()=>{
+  const r=arena('cloak');
+  r.player.health=0.5;
+  r.path='survivor';r.rank=3;
+  cast(r,'bud',2);
+  r.choice=['ward'];
+  ticks(r,90);
+  assert.equal(r.player.health,0.25);
+  r.choice=null;
+  ticks(r,60);
+  assert.equal(r.player.health,1);
+  assert.ok(r.lastStand);
+  assert.equal(r.player.condition,null);
+  assert.equal(r.hits,1);
+  const trip=arena('cloak');
+  trip.player.health=2;
+  cast(trip,'bud',2);
+  Object.assign(trip.player,camp);
+  step(trip,idle);
+  assert.equal(trip.outcome,'home');
+  assert.equal(trip.player.condition,null);
+  const save=profile();
+  settle(trip,save);
+  assert.equal(save.health,2.75);
+  const loaded=readSave(JSON.parse(JSON.stringify(save)));
+  assert.equal(createRun(120,loaded).player.health,2.75);
 });

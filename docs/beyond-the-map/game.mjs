@@ -65,7 +65,7 @@ function unlock() {
 function sound(type) {
   if (!audio || save.muted) return;
   const notes = { loot:[650,1320,0.12], dash:[350,64,0.15], hit:[165,46,0.24],
-    ward:[590,1450,0.22], stun:[310,700,0.09], warn:[114,140,0.12], bank:[440,920,0.35] };
+    tick:[300,145,0.1], ward:[590,1450,0.22], stun:[310,700,0.09], warn:[114,140,0.12], bank:[440,920,0.35] };
   if (!notes[type]) return;
   const [from,to,duration] = notes[type];
   const osc = audio.createOscillator(), volume = audio.createGain(), start = audio.currentTime;
@@ -263,7 +263,8 @@ function show(name) {
   if (name === 'shop') html = shop();
   if (name === 'bag') {
     const bill = appraisal(run);
-    html = row('Bank', 'Permanent coins', money(save.bank)) +
+    const active=elements[run.player.condition?.element]?.status;
+    html = (active ? row(active.label,active.hint) : '') + row('Bank', 'Permanent coins', money(save.bank)) +
       row('Pack ' + run.bag.length + '/' + capacity(run), 'Better finds automatically replace cheaper ones.',money(bill.base));
     if (run.pressed) html+=row('Pressed jewels','Included in pack value',money(run.pressed));
     if (bill.delivery) html+=row('Seal delivery','Once per safe return','+' + bill.delivery);
@@ -341,7 +342,7 @@ function show(name) {
     if (result.fresh.includes('star')) html+='<div class="vista" data-art="sky"></div><h3>Beyond the Map</h3><p>The North Star shines above camp. Four new trials await in your journal.</p>';
     if (result.medals.length) html+=row('Trial complete',result.medals.map(id=>feats[id].name).join(' · '));
     html += row(result.safe ? 'Banked' : 'Recovered','Bank now holds ' + save.bank + ' coins',money(result.amount)) +
-      row('Camp rest',result.healed ? 'Restored '+result.healed+(result.healed===1?' heart':' hearts') : 'Already at full health',
+      row('Camp rest',result.healed ? 'Restored '+result.healed+(result.healed<=1?' heart':' hearts') : 'Already at full health',
         save.health+'/'+maxHealth(run)+' ♥') +
       (result.contract ? row(run.contract.name,'Contract complete','+'+result.contract) : '') +
       (result.delivery ? row('Seal delivery','Included in the banked haul','+'+result.delivery) : '') +
@@ -626,16 +627,36 @@ function hud() {
   const status = maxHealth(run) + '-' + p.blocks + '-' + run.kit;
   if (hearts.dataset.status !== status) {
     hearts.dataset.status = status;
+    delete hearts.dataset.hp;
     hearts.innerHTML = icon('heart').repeat(maxHealth(run)) +
       (p.blocks ? '<span class="shieldCount">' + icon('shield') + p.blocks + '</span>' : run.kit === 'packed' ? '<b>+</b>' : '');
     decorate(hearts);
   }
-  Array.from(hearts.children).forEach((el,k) => el.classList.toggle('empty',k>=p.health && k<maxHealth(run)));
+  if(hearts.dataset.hp!==String(p.health)) {
+    hearts.dataset.hp=p.health;
+    hearts.setAttribute('aria-label',p.health+' of '+maxHealth(run)+' hearts');
+    hearts.querySelectorAll('[data-icon="heart"]').forEach((el,k)=>{
+      const remaining=p.health-k;
+      el.classList.toggle('empty',remaining<=0);
+      if(remaining>0 && remaining<1) el.style.setProperty('--fraction',remaining*100+'%');
+      else el.style.removeProperty('--fraction');
+    });
+  }
   setText($('dashLabel'),dashLimit(run) > 1 ? 'Dash ' + p.charges : 'Dash');
   $('dash').style.setProperty('--ready',100*(1-p.cooldown/cooldown(run))+'%');
   $('dash').classList.toggle('cool',!p.charges);
-  $('hint').hidden = !run.active || !run.gate && run.hintTime <= 0;
-  setText($('hint'),run.gate || run.hint);
+  const hint=$('hint'), effect=p.condition;
+  hint.hidden=!run.active || (!effect && !run.gate && run.hintTime<=0);
+  if(effect) {
+    const ink=elements[effect.element], {label,hint:advice,duration}=ink.status;
+    hint.classList.add('condition');
+    hint.style.setProperty('--tint',ink.colour);
+    hint.style.setProperty('--remaining',100*(1-(run.time-effect.start)/duration)+'%');
+    setText(hint,label+' · '+advice);
+  } else {
+    hint.classList.remove('condition');
+    setText(hint,run.gate || run.hint);
+  }
   $('keys').hidden = run.active;
   if ($('game').classList.contains('touch')) setText($('keys'),'Drag to move · Tap dash to dodge');
 }
@@ -671,7 +692,7 @@ function frame(ms) {
         fx.push({...e,text,born:time});
       }
       if (e.type==='ward') fx.push({...e,born:time,text:elements[e.element].name+' blocked'});
-      if (['bonus','snap','stun'].includes(e.type)) fx.push({...e,born:time});
+      if (['bonus','snap','stun','tick'].includes(e.type)) fx.push({...e,born:time});
     }
     run.events.length = 0;
     fx = fx.filter(f => time-f.born < (f.type === 'snap' ? 0.46 : 1.1));

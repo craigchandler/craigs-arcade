@@ -77,6 +77,11 @@ export function fieldNotes(r,s,known,row) {
     html+='<h3>North Star trials · '+s.medals.length+'/4</h3><p>Complete each trial in one trip to turn a pair of camp pennants blue.</p>';
     for(const [id,feat] of Object.entries(feats)) html+=row(feat.name,feat.goal,s.medals.includes(id)?'✓':'');
   }
+  html+='<h3>Elemental attacks</h3><p>Keep the dot at your feet outside the marks. A ward or shield blocks the hit and its effect. Camp clears all effects.</p>';
+  html+=row('Fire','Lose half a heart now and half after 1.2s. Dash to put out the fire.','<span class="portrait small" data-art="fireWard"></span>');
+  html+=row('Venom','Lose a quarter heart on contact and every second for 3s. Berries stop the damage.','<span class="portrait small" data-art="venomWard"></span>');
+  html+=row('Frost','Lose a heart and walk 20% slower for 1.5s. Your dash stays at full speed.','<span class="portrait small" data-art="frostWard"></span>');
+  html+=row('Lightning','Fast bolts cost a heart. Step between lanes during the warning or hide behind cover.','<span class="portrait small" data-art="stormWard"></span>');
   html+='<h3>Collections</h3>';
   for(const group of books) {
     const count=group.keys.filter(k=>s.known.includes(k)).length;

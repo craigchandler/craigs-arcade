@@ -1,4 +1,5 @@
-import { boltSpeed, guardians, patterns } from './atlas.mjs';
+import { aimVolley, fireVolley } from './projectiles.mjs';
+import { guardians, patterns } from './atlas.mjs';
 import { distance, open, index } from './world.mjs';
 import { combat, loot } from './data.mjs';
 
@@ -15,6 +16,7 @@ function prepare(r,b) {
   b.time=pattern.time;
   b.angle=Math.atan2(p.y-b.y,p.x-b.x);
   b.targets=[];
+  if(pattern.rays) aimVolley(r,b,pattern);
   if (pattern.radius) {
     const a=Math.cos(b.angle), h=Math.sin(b.angle);
     for (const offset of b.attack==='rain' ? [-2.5,0,2.5] : [0]) {
@@ -33,10 +35,7 @@ function strike(r,b) {
     b.time=def.range/8;
     return;
   }
-  if (def.rays) for (const offset of def.rays) {
-    const a=offset+b.angle;
-    r.shots.push({x:b.x,y:b.y,dx:Math.cos(a),dy:Math.sin(a),time:def.range/boltSpeed(b.kind,b.attack),kind:b.kind,attack:b.attack});
-  }
+  if (def.rays) fireVolley(r,b,def);
   if (def.waveSpeed) for (const age of [0,-0.82]) {
     r.fields.push({x:b.x,y:b.y,age,radius:0,attack:b.attack,kind:b.kind});
   }

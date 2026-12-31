@@ -136,6 +136,9 @@ test('snow, hot sand and spores apply the local hazard on the same latitude',()=
       assert.equal(hazardAt(r,x,y).state,'warn');
       r.time=2.31;
       step(r,{x:0,y:0});
+      assert.equal(r.player.health,maxHealth(r)-0.25);
+      assert.equal(r.player.condition.element,'venom');
+      for(let i=0;i<180;i++) step(r,{x:1,y:0});
       assert.equal(r.player.health,maxHealth(r)-1);
     }
   }

@@ -18,7 +18,7 @@ export const biomes = [
   { name:'Cinder Ridge', colour:'#ff9668', hazard:'vent', theme:2, equipment:'rope',
     layouts:['barricades','pillars','gauntlet','island'],
     native:'gecko', monsters:['idol','boar','slime'],
-    note:'Vents glow before they erupt. Cross after the flames die down.' },
+    note:'Flames spread past the vents. Leave the marked area before it erupts.' },
   { name:'Frostpine', colour:'#98d5ff', hazard:'snow', theme:3, equipment:'rope',
     layouts:['ford','gauntlet','island','meadow'],
     native:'toad', monsters:['slime','boar','idol'],
@@ -30,7 +30,7 @@ export const biomes = [
   { name:'Duskwood', colour:'#e5a2ff', hazard:'spores', theme:5, equipment:'blade',
     layouts:['barricades','island','pillars','barricades'],
     native:'cap', monsters:['bud','idol','slime'],
-    note:'Spore beds pulse in short bursts. Watch for the warning before crossing.' }
+    note:'Spore clouds spread past the mushrooms. Wait for the green mist to clear.' }
 ];
 
 // A creature keeps its home tier when it chases the player. Faster attacks
@@ -75,19 +75,22 @@ export function ringLabel(index) {
 
 // Element IDs are shared by attacks, protective training and the journal.
 export const elements = {
-  fire: {name:'Fire', requires:'Cinder Ridge', colour:'#ff7135', light:'#ffec92', frame:0},
-  frost: {name:'Frost', requires:'Frostpine', colour:'#3cc9ff', light:'#dcffff', frame:1},
-  storm: {name:'Lightning', boltSpeed:20, requires:'Mirewater', colour:'#aa87ff', light:'#fff471', frame:2},
-  venom: {name:'Venom', requires:'Duskwood', colour:'#91ed4d', light:'#eeff95', frame:3}
+  fire: {name:'Fire', requires:'Cinder Ridge', colour:'#ff7135', light:'#ffec92', frame:0,
+    status:{label:'Burning',hint:'Dash to put out the fire',duration:1.2,parts:2}},
+  frost: {name:'Frost', requires:'Frostpine', colour:'#3cc9ff', light:'#dcffff', frame:1,
+    status:{label:'Chilled',hint:'Dash at full speed',duration:1.5,pace:0.8}},
+  storm: {name:'Lightning', boltSpeed:20, boltRadius:0.36, requires:'Mirewater', colour:'#aa87ff', light:'#fff471', frame:2},
+  venom: {name:'Venom', requires:'Duskwood', colour:'#91ed4d', light:'#eeff95', frame:3,
+    status:{label:'Poisoned',hint:'Berries cure venom',duration:3,parts:4}}
 };
 
 export const hazards = {
-  briar: { snare: 0.52, damage: 1 },
+  briar: { radius:0.72, snare: 0.52, damage: 1 },
   mud: { slow: 0.43, drain: 2 },
   snow: { slow: 0.26, drain: 1 },
   sand: { slow: 1, drain: 3 },
-  spores: { element:'venom', period: 2.15, warn: 0.82, live: 0.52, damage: 1 },
-  vent: { element:'fire', period: 3.1, warn: 0.95, live: 1.15, damage: 1 }
+  spores: { element:'venom', radius:0.82, period: 2.15, warn: 0.82, live: 0.52, damage: 1 },
+  vent: { element:'fire', radius:0.9, period: 3.1, warn: 0.95, live: 1.15, damage: 1 }
 };
 
 // Collision sizes in tiles, also used for the attack markings.
@@ -97,7 +100,7 @@ export const monsters = {
     reach:2.7,range:3.8,rest:1.8,double:true,colour:'#ffb87f',
     note:'Bait its first leap, then sidestep when it turns for a second.'},
   urchin: { element:'storm',name:'Bog urchin',behaviour:'guard',sight:5.4,speed:0,windup:1.45,
-    range:7.6,rays:Array.from({length:8},(_,i)=>i*Math.PI/4),rest:3.8,colour:'#ea99fe',
+    range:7.6,rays:Array.from({length:8},(_,i)=>i*Math.PI/4),rest:3,colour:'#ea99fe',
     tip:'Step between the marks before it fires',
     note:'Eight bolts shoot out at once. Step between the marked lanes before it fires.'},
   gecko: { element:'fire',name:'Glass skink',behaviour:'lob',sight:6.5,speed:0,windup:0.92,
@@ -129,7 +132,7 @@ export const monsters = {
     tip: 'Dash through the ring',
     note: 'An icy shockwave rolls out from its feet. Dash through the ring or hide behind cover.' },
   idol: { element:'storm', name: 'Stone eye', behaviour: 'guard', rays:[0,-0.48,0.48], sight: 5.9, speed: 0, windup: 1.19,
-    range: 7.6, rest: 2.85, colour: '#ff9851',
+    range: 7.6, rest: 2.05, colour: '#ff9851',
     note: 'It guards a clearing with three lightning bolts. Slip between them or use cover.' }
 };
 

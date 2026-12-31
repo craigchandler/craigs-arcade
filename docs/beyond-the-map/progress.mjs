@@ -51,7 +51,10 @@ export function profile(data) {
   const paidSeeds = Array.isArray(data?.paidSeeds) ?
     [...new Set(data.paidSeeds.filter(n => Number.isInteger(n) && n >= 0 && n < 1000000))] : [];
   const stats=records(data?.stats,['hauls','counters','bosses']);
-  const health = validInt(data?.health,MAX_HP) || MAX_HP;
+  // Keep wounds in quarter hearts across trips. Old whole-heart saves
+  // use the same units and need no migration.
+  const hp=data?.health;
+  const health=Number.isFinite(hp) ? validInt(hp*4,MAX_HP*4)/4 || MAX_HP : MAX_HP;
   return { version:3, health, harvest, paidSeeds, medals:validList(data?.medals,Object.keys(feats)), branches,path,research,stats,contracts:validInt(data?.contracts), levels, known, owned, loadout, practice, bank: validInt(data?.bank), trips: validInt(data?.trips),
     best: validInt(data?.best), muted: data?.muted === true };
 }

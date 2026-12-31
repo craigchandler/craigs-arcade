@@ -49,6 +49,13 @@ export function open(tile, levels) {
     (tile === SKY_GATE && !!levels.summit) || !!levels[gates[tile]];
 }
 
+export function clear(r, x, y, radius) {
+  for (const dx of [-radius, radius]) for (const dy of [-radius, radius]) {
+    if (!open(r.ground[index(x + dx, y + dy)], r.levels)) return false;
+  }
+  return true;
+}
+
 // Jittered seeds grow irregular patches across the square. Shuffle a fresh
 // deck for the four exits, the inner sites and the outer sites so a climate
 // can turn up anywhere and every world contains the full set.

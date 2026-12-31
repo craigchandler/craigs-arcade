@@ -68,18 +68,25 @@ function mark(c,x,y,r,ink,f,angle,arc) {
   c.restore();
 }
 
-function lane(c,a,r,w,ink,f) {
+function lane(c,a,r,w,ink,f,projectile=false) {
   c.save();
   c.rotate(a);
   c.beginPath();
-  c.rect(0,-w,r,w*2);
+  if(projectile) {
+    // Rounded ends match the swept projectile. Keep the outline inside
+    // the footprint so it never warns outside the hit radius.
+    c.arc(r,0,w,-Math.PI/2,Math.PI/2);
+    c.arc(0,0,w,Math.PI/2,Math.PI*1.5);
+    c.closePath();
+    c.clip();
+  } else c.rect(0,-w,r,w*2);
   boundary(c,ink,f);
   for(const edge of [-w,w]) {
     c.beginPath();
     c.moveTo(0,edge); c.lineTo(r*f,edge);
     rim(c,ink.colour,2.5);
   }
-  for(const delta of [-10,0]) {
+  if(r>26) for(const delta of [-10,0]) {
     const u=r*(0.29+f*0.38)+delta;
     c.beginPath();
     c.moveTo(u-6,-w*0.44);c.lineTo(u,0);c.lineTo(u-6,w*0.44);
@@ -111,11 +118,82 @@ export function warning(c,m,x,y) {
     }
   } else if(def.arc || def.behaviour==='ambush') {
     mark(c,0,0,r,ink,f,m.angle,def.arc);
+  } else if(def.rays) {
+    for(const ray of m.volley) {
+      if(ray.range>0) lane(c,ray.angle,ray.range*T,ray.radius*T,ink,f,true);
+    }
   } else {
-    const half=def.rays?combat.boltRadius:m.attack?combat.rushRadius:combat.chargeRadius;
-    for(const offset of def.rays || [0]) lane(c,m.angle+offset,r,half*T,ink,f);
+    const half=m.attack?combat.rushRadius:combat.chargeRadius;
+    lane(c,m.angle,r,half*T,ink,f);
   }
   if(ink!==physical) glow(c,0,-8,20+f*22,ink.colour+'ca');
+  c.restore();
+}
+
+// Only stroke the outside of a patch. Overlapping vents should read
+// as one continuous danger area with no false safe seams.
+function outerArcs(c,points,radius) {
+  c.beginPath();
+  for(const p of points) {
+    const hidden=[];
+    for(const q of points) {
+      if(p===q) continue;
+      const x=q.x-p.x, y=q.y-p.y;
+      const ratio=Math.hypot(x,y)/(2*radius);
+      if(ratio>=1) continue;
+      const angle=Math.atan2(y,x), half=Math.acos(ratio);
+      const start=(angle-half+tau)%tau, end=start+2*half;
+      hidden.push([start,end]);
+      if(end>tau) hidden.push([0,end-tau]);
+    }
+    let from=0;
+    hidden.sort((a,b)=>a[0]-b[0]);
+    hidden.push([tau,tau]);
+    for(const [a,b] of hidden) {
+      if(a>from) {
+        c.moveTo(p.x+Math.cos(from)*radius,p.y+Math.sin(from)*radius);
+        c.arc(p.x,p.y,radius,from,a);
+      }
+      from=Math.max(from,b);
+    }
+  }
+}
+
+export function bursts(c,points,t) {
+  const {element,state,radius}=points[0].hazard;
+  const ink=elements[element], r=radius*T, live=state==='live';
+  c.save();
+  c.beginPath();
+  for(const p of points) {
+    c.moveTo(p.x+r,p.y);
+    c.arc(p.x,p.y,r,0,tau);
+  }
+  c.clip();
+  c.fillStyle=ink.colour+(live?'b0':'5c');
+  c.fill();
+  const signs=[];
+  for(const {x,y,flip,seed} of points) {
+    const pulse=Math.sin(t*9+seed%71);
+    if(live) {
+      glow(c,x,y,r,ink.light);
+      const size=r*(1.28+seed%6*0.1+pulse*0.13);
+      paint(c,'charms',12+ink.frame,x,y-1+pulse*2,size,flip);
+      glint(c,x+(seed%13-6),y-10-pulse*3,2,ink.light);
+    } else {
+      glow(c,x,y,r*(0.8+0.18*pulse),ink.colour);
+      if(signs.some(p=>Math.hypot(x-p.x,y-p.y)<T*1.7)) {
+        glint(c,x,y,3+pulse,ink.light);
+        continue;
+      }
+      signs.push({x,y});
+      c.font='bold 15px sans-serif';c.textAlign='center';
+      c.lineWidth=3;c.strokeStyle='#84221f';c.strokeText('!',x,y+5);
+      c.fillStyle='#fff9c7';c.fillText('!',x,y+5);
+    }
+  }
+  outerArcs(c,points,r);
+  rim(c,'#ac2525',5);
+  rim(c,ink.light,live?3.5:2.3);
   c.restore();
 }
 
@@ -230,29 +308,29 @@ export function snap(c,f,x,y,age) {
 // Only the leading spark can hit. Draw the forked afterglow behind it,
 // never extending past the caster, even on the first frame.
 function lightning(c,s,ink,t) {
-  const def=s.attack?patterns[s.attack]:monsters[s.kind];
-  const tail=Math.min(68,Math.max(0,def.range-s.time*ink.boltSpeed)*T);
+  const tail=Math.min(68,Math.max(0,s.range-s.time*ink.boltSpeed)*T);
+  const w=s.radius*T;
   const phase=Math.floor(t*24)+s.dx*3+s.dy*5;
   c.lineJoin='round';
   c.beginPath();
   c.moveTo(0,0);
   for(let i=1;i<=8;i++) {
     const u=-tail*i/8;
-    const v=(i%2?1:-1)*(4+Math.sin(phase+i*7)*2.8);
+    const v=(i%2?1:-1)*w*(0.33+Math.sin(phase+i*7)*0.16);
     c.lineTo(u,v);
     if(i===2 || i===5) {
       c.lineTo(u-tail*0.12,v*2);
       c.lineTo(u-tail*0.15,v*1.7);
-      c.lineTo(u-tail*0.28,v*2.6);
+      c.lineTo(u-tail*0.28,v*2.1);
       c.moveTo(u,v);
     }
   }
-  rim(c,'#5f2bdd8c',9);
+  rim(c,'#5f2bdd8c',8);
   rim(c,ink.colour,4.5);
   rim(c,'#fffece',1.9);
   glow(c,0,0,18,ink.light);
   c.beginPath();
-  c.moveTo(9,0); c.lineTo(-10,-7); c.lineTo(-6,0); c.lineTo(-10,7);
+  c.moveTo(w,0); c.lineTo(-10,1.5-w); c.lineTo(-6,0); c.lineTo(-10,w-1.5);
   c.closePath();
   rim(c,'#6432bf',3);
   c.fillStyle=ink.light;
@@ -275,6 +353,29 @@ export function bolt(c,s,x,y,t) {
     glint(c,3,-2,2.8,ink.light);
   }
   c.restore();
+}
+
+export function condition(c,effect,x,y,t) {
+  const ink=elements[effect.element];
+  glow(c,x,y-8,22,ink.colour+'90');
+  if(effect.element==='frost') {
+    shadow(c,x,y,14,4,'#77dfff9c');
+    for(const side of [-1,1]) paint(c,'charms',13,x+11*side,y-4,14+Math.sin(t*4)*2,side<0);
+  } else {
+    const fire=effect.element==='fire';
+    for(let i=0;i<8;i++) {
+      const f=(t*(fire?1.4:0.8)+i/8)%1;
+      const u=x+(i%2?1:-1)*(9+Math.sin(i*5+f*6)*3), v=y-27*f;
+      if(fire) {
+        paint(c,'charms',12,u,v,14*(1-f));
+      } else {
+        const r=3.5-f*2;
+        shadow(c,u,v,r,r,'#3f8a18');
+        shadow(c,u,v-0.6,r*0.74,r*0.74,ink.colour);
+        shadow(c,u-0.4,v-1,0.7,0.7,ink.light);
+      }
+    }
+  }
 }
 
 export function wardFlash(c,element,x,y,age) {

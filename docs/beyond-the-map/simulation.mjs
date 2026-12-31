@@ -1,10 +1,11 @@
-import { combat, biomes, hazards, monsters, monsterStats, upgrades, blessings, loot } from './data.mjs';
-import { generate, W, H, camp, dangerTier, region, open, index, distance, randomSource, DANGER, gates, SECRET, BACKTRACK, FLOOD, BRIDGE, SKY_GATE, gateHint } from './world.mjs';
+import { combat, elements, biomes, hazards, monsters, monsterStats, upgrades, blessings, loot } from './data.mjs';
+import { generate, W, H, camp, dangerTier, region, clear, open, index, distance, randomSource, DANGER, gates, SECRET, BACKTRACK, FLOOD, BRIDGE, SKY_GATE, gateHint } from './world.mjs';
 
 import { startingTime, pickupReach, packValue, skill, maxHealth, trained, perk, capacity } from './progress.mjs';
 export { MAX_HP, journalKeys, profile, purchase, capacity, value, settle } from './progress.mjs';
 
-import { attackElement, boltSpeed, buildings, technique, contractFor, completeAtlas, patterns } from './atlas.mjs';
+import { attackElement, buildings, technique, contractFor, completeAtlas, patterns } from './atlas.mjs';
+import { aimVolley, fireVolley, advanceShot } from './projectiles.mjs';
 import { updateGuardians } from './guardians.mjs';
 
 export const STEP = 1 / 60;
@@ -24,7 +25,7 @@ export function createRun(seed, save) {
     pressed:0,fused:0,hits:0,tags:0,berries:0,offer:null,lure:null,lureReady:0,emergency:false,lastStand:false,
     passages:new Set(),
     ...generate(seed,!save.trips,levels.summit,save.harvest), seed, levels, loadout, skills, fields: [], seen: new Uint8Array(W * H), shots: [], events: [],
-    player: { ...camp, dx: 0, dy: 1, health: Math.min(save.health,maxHealth({loadout})), dash: 0, cooldown: 0, immune: 0,
+    player: { ...camp, dx: 0, dy: 1, health: Math.min(save.health,maxHealth({loadout})), condition:null, dash: 0, cooldown: 0, immune: 0,
       blocks: (skills[loadout.guard]?.blocks || 0)+Number(base.has('Totem')),
       charges: (loadout.travel === 'reserve' ? 2 : 1)+Number(base.has('Orrery')), rush: 0 },
     tracks: new Uint8Array(W * H), cleared: new Set(), gems: new Set(), counters: 0, bounty: 0,
@@ -162,13 +163,6 @@ export function homeRoute(r) {
   return [];
 }
 
-function clear(r, x, y, radius) {
-  for (const dx of [-radius, radius]) for (const dy of [-radius, radius]) {
-    if (!open(r.ground[index(x + dx, y + dy)], r.levels)) return false;
-  }
-  return true;
-}
-
 function visible(r, a, b) {
   const count = Math.ceil(distance(a, b) * 3);
   for (let i = 1; i < count; i++) {
@@ -186,7 +180,8 @@ function move(r, body, dx, dy, radius = 0.24) {
 export function hazardAt(r, x, y) {
   const def = hazards[biomes[region(r,x,y)].hazard];
   if (def.snare) {
-    const state = r.tangled >= def.snare ? 'live' : r.tangled > 0 ? 'warn' : 'safe';
+    const state = Math.hypot(r.player.x-x,r.player.y-y)>def.radius ? 'safe' :
+      r.tangled >= def.snare ? 'live' : r.tangled > 0 ? 'warn' : 'safe';
     return { ...def, state };
   }
   if (!def.period) return { ...def, state: 'slow' };
@@ -194,13 +189,63 @@ export function hazardAt(r, x, y) {
   return { ...def, state: phase < def.live ? 'live' : phase > def.period - def.warn ? 'warn' : 'safe' };
 }
 
+const hazardReach=Math.ceil(Math.max(...Object.values(hazards).map(h=>h.radius || 0)));
+
+function checkGround(r) {
+  const p=r.player;
+  let briar=false;
+  // Use the same position and phase as this frame's warning. A cluster
+  // counts as one patch, even where several blast circles overlap.
+  for(let y=Math.ceil(p.y-hazardReach);y<=p.y+hazardReach;y++) {
+    for(let x=Math.ceil(p.x-hazardReach);x<=p.x+hazardReach;x++) {
+      if(r.ground[index(x,y)]!==DANGER) continue;
+      const id=biomes[region(r,x,y)].hazard, def=hazards[id];
+      if(!def.radius || Math.hypot(p.x-x,p.y-y)>def.radius) continue;
+      if(def.snare) briar=true;
+      else if(hazardAt(r,x,y).state==='live') hit(r,id,def.damage);
+    }
+  }
+  r.tangled=briar && !p.dash ? r.tangled+STEP : 0;
+  if(r.tangled>=hazards.briar.snare) hit(r,'briar',hazards.briar.damage);
+}
+
+function loseHealth(r,source,amount) {
+  const p=r.player;
+  p.health=Math.max(0,p.health-amount);
+  if(p.health) return;
+  p.condition=null;
+  if (technique(r,'survivor',3) && !r.lastStand) {
+    r.lastStand=true;
+    p.health=1;
+    refreshDash(r);
+    tell(r,'Last stand · dash ready');
+  }
+  if (!p.health) r.outcome = source;
+}
+
+// A hit costs at most one heart, split into parts for fire and venom.
+// An ongoing effect never counts as another hit or consumes another shield.
+function tickCondition(r) {
+  const p=r.player, effect=p.condition;
+  if(!effect) return;
+  const {duration,parts}=elements[effect.element].status;
+  const age=r.time-effect.start+1e-9;
+  if(parts && age>=duration*effect.paid/(parts-1)) {
+    effect.paid++;
+    loseHealth(r,effect.source,effect.damage);
+    r.events.push({type:'tick',element:effect.element,x:p.x,y:p.y});
+  }
+  if(age>=duration) p.condition=null;
+}
+
 function hit(r, source, damage = 1, attack) {
   const p = r.player;
   if (p.immune > 0 || p.dash > 0) return;
   r.hits++;
+  const element=attackElement(source,attack);
   // A block is still a hit for no-hit contracts. Spend the specialised
   // ward before a general shield, never on a dodge or while immune.
-  if (r.ward?.ready && r.ward.element===attackElement(source,attack)) {
+  if (r.ward?.ready && r.ward.element===element) {
     r.ward.ready=false;
     p.immune=1.75;
     p.wardUntil=r.time+0.55;
@@ -211,20 +256,19 @@ function hit(r, source, damage = 1, attack) {
   else if (r.kit === 'packed') {
     r.kit = 'used';
     tell(r,'First aid · stored berry used');
-  } else p.health = Math.max(0,p.health-damage);
+  } else {
+    const effect=elements[element]?.status;
+    const part=damage/(effect?.parts ?? 1);
+    // Keep just one condition. A fresh elemental hit replaces the old one.
+    if(effect) p.condition={element,source,start:r.time,paid:1,damage:part};
+    loseHealth(r,source,part);
+  }
   if (r.perks.includes('smoke')) {
     refreshDash(r);
     for (const s of r.shots) if (distance(s,p) <= blessings.smoke.radius) s.cleared = true;
   }
   p.immune = 1.75;
   r.events.push({ type: 'hit', source });
-  if (!p.health && technique(r,'survivor',3) && !r.lastStand) {
-    r.lastStand=true;
-    p.health=1;
-    refreshDash(r);
-    tell(r,'Last stand · dash ready');
-  }
-  if (!p.health) r.outcome = source;
 }
 
 function transition(m, state, time) {
@@ -301,10 +345,7 @@ function updateMonster(r, m) {
     m.followUp=(m.elite || def.double) && !m.followUp;
     const rest=m.followUp ? 0.24 : def.rest;
     if (ai === 'guard') {
-      for (const offset of def.rays) {
-        const angle=m.angle+offset;
-        r.shots.push({ x: m.x, y: m.y, dx: Math.cos(angle), dy: Math.sin(angle), time: def.range/boltSpeed(m.kind), kind: m.kind });
-      }
+      fireVolley(r,m,def);
       transition(m, 'rest', rest);
     } else if (ai === 'lob' || ai === 'wave') {
       const wave = ai === 'wave';
@@ -342,6 +383,7 @@ function updateMonster(r, m) {
       if (!visible(r,p,m.target) || !clear(r,m.target.x,m.target.y,0)) m.target = { x:target.x,y:target.y };
       if (def.scatter) m.second={x:target.x-2*p.dx,y:target.y-2*p.dy};
     }
+    if (def.rays) aimVolley(r,m,def);
     transition(m, 'aim', def.windup);
     r.events.push({ type: 'warn' });
   } else if (def.speed) {
@@ -434,10 +476,12 @@ function take(r, item) {
     }
     const health = Math.min(maxHealth(r)-r.player.health, info.health + perk(r,'orchard','health') + Number(!r.berries && technique(r,'survivor',2)));
     const seconds = Math.min(r.start-r.supplies,info.seconds + (!r.berries && r.base.has('Supply cart') ? 4 : 0) + (r.skills.kit?.seconds || 0) + perk(r,'orchard','seconds'));
+    const cured=r.player.condition?.element==='venom';
+    if(cured) r.player.condition=null;
     r.berries++;
     r.player.health += health;
     restore(r,seconds);
-    item.text = (health ? '+' + health + ' HP · ' : '') + '+' + Math.round(seconds) + 's';
+    item.text = (cured ? 'Venom cured · ' : '') + (health ? '+' + health + ' HP · ' : '') + '+' + Math.round(seconds) + 's';
   } else if (info.effect === 'blessing') {
     const options = offers(r,item);
     if (options.length) r.choice = options;
@@ -542,6 +586,10 @@ export function step(r, input) {
   }
   if (input.dash && p.charges && !p.dash) {
     p.dash = 0.23;
+    if(p.condition?.element==='fire') {
+      p.condition=null;
+      r.events.push({type:'bonus',x:p.x,y:p.y,text:'Fire out'});
+    }
     if (technique(r,'acrobat')) p.immune=Math.max(p.immune,0.41);
     if (technique(r,'trapper') && r.time>=r.lureReady && r.active) {
       r.lure={x:p.x,y:p.y,until:r.time+(r.rank===3 ? 3 : 1.4)};
@@ -552,11 +600,12 @@ export function step(r, input) {
     if (trained(r,'rush')) p.rush = r.skills.rush.duration;
     r.events.push({ type: 'dash' });
   }
-  const groundRisk = biomes[r.zone].hazard;
   const hazard = r.ground[index(p.x, p.y)] === DANGER && hazardAt(r, p.x, p.y);
   const muddy = !r.perks.includes('wings') && hazard?.slow && !p.dash;
   const slow = muddy && (trained(r,'waders') ? Math.max(hazard.slow,r.skills.waders.pace) : hazard.slow);
-  const amount = STEP * (p.dash ? 11.7 : Math.min(1, mag) * speed(r) * (slow || 1));
+  // Chill never compounds a terrain penalty or reduces dash distance.
+  const chill=elements[p.condition?.element]?.status?.pace ?? 1;
+  const amount = STEP * (p.dash ? 11.7 : Math.min(1, mag) * speed(r) * Math.min(slow || 1,chill));
   if (amount) move(r, p, p.dx * amount, p.dy * amount);
   p.moving = amount > 0;
   p.dash = Math.max(0, p.dash - STEP);
@@ -569,6 +618,7 @@ export function step(r, input) {
   survey(r);
   if (!r.active) return;
   if (home < 1.95) {
+    p.condition=null;
     r.outcome = 'home';
     return;
   }
@@ -584,13 +634,14 @@ export function step(r, input) {
     r.outcome = 'supplies';
     return;
   }
+  tickCondition(r);
+  if(r.outcome) return;
   if (r.first && r.time > 10 && !r.guided) {
     tell(r, 'Open the map to find seals and a trail home', 5);
     r.guided = true;
   }
   if (p.dash && trained(r,'gaiters')) crossPatch(r);
-  r.tangled = hazard?.snare && !p.dash ? r.tangled + STEP : 0;
-  if (hazard?.state === 'live') hit(r, groundRisk, hazard.damage);
+  checkGround(r);
   for (const enemy of nearby(r).enemies) updateMonster(r, enemy);
   updateGuardians(r,STEP,hit,refreshDash,tell);
   r.fields = r.fields.filter(f => {
@@ -607,20 +658,7 @@ export function step(r, input) {
     }
     return true;
   });
-  const mirror = trained(r,'deflect');
-  const boltTime = STEP * (mirror ? r.skills.deflect.speed : 1);
-  r.shots = r.shots.filter(s => {
-    if (s.cleared || (mirror && p.dash && distance(s,p) <= r.skills.deflect.radius)) return false;
-    // Clamp the last tick to the marked range, including slowed bolts.
-    const boltStep = Math.min(s.time,boltTime) * boltSpeed(s.kind,s.attack);
-    s.x += s.dx * boltStep;
-    s.y += s.dy * boltStep;
-    s.time -= boltTime;
-    if (!clear(r, s.x, s.y, 0.1)) return false;
-    if (distance(s, p) > combat.boltRadius) return s.time > 1e-9;
-    hit(r,s.kind,1,s.attack);
-    return false;
-  });
+  r.shots = r.shots.filter(s => advanceShot(r,s,STEP,hit));
   if (r.outcome) return;
   for (const item of nearby(r).items) {
     if (item.taken || item.declined || Math.abs(item.x - p.x) > 3 || Math.abs(item.y - p.y) > 3) continue;

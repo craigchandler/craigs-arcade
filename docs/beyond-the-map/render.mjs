@@ -7,7 +7,7 @@ import { atmosphere, campDetails } from './art.mjs';
 import { T, hash, terrain } from './terrain.mjs';
 import { paint, shadow, glint, symbol } from './illustration.mjs';
 import { drawEnemy, drawScout, impact } from './motion.mjs';
-import { glow, warning, field, snap, bolt, wardFlash } from './effects.mjs';
+import { glow, warning, bursts, field, snap, bolt, condition, wardFlash } from './effects.mjs';
 
 function circle(c, x, y, radius, fill, line) {
   c.beginPath();
@@ -23,7 +23,7 @@ function spark(c,x,y,col) {
   box(c,x,y-2,1,5,col);
 }
 
-function feature(c,r,tile,x,y,i,j,time) {
+function feature(c,r,tile,x,y,i,j,time,patches) {
   const seed = hash(x,y);
   if (tile===BACKTRACK || tile===SKY_GATE) {
     const sky=tile===SKY_GATE, unlocked=sky?r.levels.summit:r.levels.returnGate;
@@ -48,12 +48,13 @@ function feature(c,r,tile,x,y,i,j,time) {
     }
   }
   if (tile === DANGER) {
-    const {state,element} = hazardAt(r,x,y);
+    const tileHazard=hazardAt(r,x,y);
+    const {state,radius}=tileHazard;
     const hazard = biomes[region(r,x,y)].hazard;
     if (hazard==='briar') {
       shadow(c,i,j,14,11,'#2d3e33a8');
-      paint(c,'camp',4,i,j-2,state==='safe'?31:36,!!(seed%2));
-      if(state!=='safe') circle(c,i,j,13,'#f3403566','#ffe596');
+      paint(c,'camp',4,i,j-2,2*radius*T,!!(seed%2));
+      if(state!=='safe') circle(c,i,j,radius*T,'#f3403566','#ffe596');
       return;
     }
     const frame={mud:12,vent:13,snow:14,spores:15}[hazard];
@@ -67,19 +68,9 @@ function feature(c,r,tile,x,y,i,j,time) {
       }
       return;
     }
-    if(state==='safe') return;
-    const ink=elements[element];
-    circle(c,i,j,12,ink.colour+'62',ink.light);
-    if(state==='live') {
-      glow(c,i,j-5,24,ink.colour);
-      paint(c,'charms',12+ink.frame,i,j-5,29+Math.sin(time*11+x+y)*3,flip);
-    } else if((x+y)%3===0 || (r.ground[index(x-1,y)]!==DANGER && r.ground[index(x,y-1)]!==DANGER)) {
-      c.font='bold 17px sans-serif';
-      c.lineWidth=3;c.textAlign='center';
-      c.strokeStyle='#84221f';c.strokeText('!',i,j+6);
-      c.fillStyle='#fff9c7';c.fillText('!',i,j+6);
-    } else {
-      glint(c,i,j-2,4+Math.sin(time*8),ink.light);
+    if(state!=='safe') {
+      patches[hazard] ??= [];
+      patches[hazard].push({x:i,y:j,hazard:tileHazard,flip,seed});
     }
   }
   if (tile === SECRET || tile === VINES || tile === GAP) {
@@ -154,13 +145,15 @@ export function renderer(canvas) {
     const X=x=>x*T-ox, Y=y=>y*T-oy;
     c.setTransform(pixels*zoom,0,0,pixels*zoom,(1-zoom)*w*pixels/2,(1-zoom)*h*pixels/2);
     ground(c,r,w,h,ox,oy);
+    const patches={};
     for (let j = Math.floor(oy/T); j <= Math.ceil((oy+h)/T); j++) {
       for (let i = Math.floor(ox/T); i <= Math.ceil((ox+w)/T); i++) {
         if (i<0 || i>=W) continue;
         const tile = r.ground[index(i,j)];
-        if (tile >= RIVER && tile !== BRIDGE) feature(c,r,tile,i,j,X(i),Y(j),motion);
+        if (tile >= RIVER && tile !== BRIDGE) feature(c,r,tile,i,j,X(i),Y(j),motion,patches);
       }
     }
+    for(const points of Object.values(patches)) bursts(c,points,motion);
     if (distance(r.player,r.summit)<24) {
       const x=X(r.summit.x),y=Y(r.summit.y);
       circle(c,x,y,114,'#261849','#9372cb');
@@ -246,11 +239,17 @@ export function renderer(canvas) {
     }
     if(p.blocks) circle(c,x,y-18,23,'#8ce2ff42','#c5f6ff');
     drawScout(c,p,x,y,time,r.active && r.supplies<6,ending,reduced,warded);
+    if(p.condition && !ending) condition(c,p.condition,x,y,motion);
+    if(!ending && (patches.vent || patches.spores || r.tangled || r.fields.length || r.shots.length || enemies.some(m=>m.state==='aim') || bosses.some(b=>b.state==='aim'))) {
+      // The point at the scout’s feet decides whether a mark will hit.
+      circle(c,x,y,2.6,'#fffbe1','#192536');
+    }
     if(warded) wardFlash(c,r.ward.element,x,y,reduced?0:1-(p.wardUntil-r.time)/0.55);
     if(ending) return;
     for (const f of fx) {
       const a = time-f.born;
-      if (f.type==='stun') impact(c,X(f.x),Y(f.y)-12,a,'#fff4a1');
+      if (f.type==='tick') impact(c,X(f.x),Y(f.y)-12,a,elements[f.element].colour);
+      else if (f.type==='stun') impact(c,X(f.x),Y(f.y)-12,a,'#fff4a1');
       else if (f.type!=='snap') {
         c.textAlign = 'center';
         c.font = 'bold 11px DM, sans-serif';
