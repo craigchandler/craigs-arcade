@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { elements, hazards, monsters, training } from '../docs/beyond-the-map/data.mjs';
+import { counterOpen, dangerBands, elements, hazards, monsters, training } from '../docs/beyond-the-map/data.mjs';
 import { profile, readSave, purchase, equip, settle } from '../docs/beyond-the-map/progress.mjs';
 import { attackElement } from '../docs/beyond-the-map/atlas.mjs';
 import { createRun, step, STEP } from '../docs/beyond-the-map/simulation.mjs';
@@ -133,17 +133,48 @@ test('lightning strikes fast, stops at cover and leaves a window to get past',()
   assert.ok(covered.ward.ready);
 });
 
-test('a sidestep during the warning avoids a full lightning volley',()=>{
-  const r=arena('stormWard');
-  const m={kind:'urchin',x:35,y:210,time:0,state:'idle'};
-  r.enemies=[m];
-  step(r,idle);
-  assert.equal(m.state,'aim');
-  for(let i=0;i<30;i++) step(r,{x:0,y:1});
-  for(let i=0;i<100;i++) step(r,idle);
-  assert.equal(m.state,'rest');
-  assert.equal(r.shots.length,0);
-  assert.equal(r.hits,0);
+test('shorter lightning warnings still leave time to react and step between lanes',()=>{
+  for(const [kind,base] of [['urchin',1.15],['idol',0.95],['oracle',1.25]]) {
+    const boss=kind==='oracle';
+    for(const tier of boss ? [1] : [0,dangerBands.length-1]) {
+      const r=arena('stormWard');
+      const m={kind,tier,x:35,y:210,time:0,state:'idle',hp:3,phase:0};
+      if(boss) r.bosses=[m];
+      else r.enemies=[m];
+      step(r,idle);
+      const start=r.time, warning=boss ? base : base*dangerBands[tier].windup;
+      assert.equal(m.state,'aim');
+      assert.equal(m.time,warning);
+      assert.ok(!counterOpen(m));
+      ticks(r,24); // React after 400 ms, then walk sideways for 250 ms.
+      ticks(r,15,{x:0,y:1});
+      assert.equal(r.shots.length,0);
+      ticks(r,Math.ceil(m.time/STEP)-1);
+      assert.ok(boss ? m.exposed : counterOpen(m));
+      assert.equal(r.shots.length,0);
+      ticks(r,2);
+      assert.ok(r.shots.length>0);
+      assert.ok(Math.abs(m.firedAt-start-warning)<=STEP+1e-9);
+      ticks(r,25);
+      assert.equal(m.state,'rest');
+      assert.equal(r.shots.length,0);
+      assert.equal(r.hits,0);
+    }
+  }
+});
+
+test('only contact during the gold warning or a charge refunds the dash',()=>{
+  for(const [state,time,perfect] of [['aim',0.32+STEP,false],['aim',0.32,true],['charge',0.4,true]]) {
+    const r=arena('fireWard',2);
+    r.ward.ready=false;
+    const m={kind:'boar',state,time,x:40.7,y:210,angle:0};
+    r.enemies=[m];
+    assert.equal(counterOpen(m),perfect);
+    step(r,{x:1,y:0,dash:true});
+    assert.equal(m.state,'stunned');
+    assert.equal(r.player.charges,Number(perfect));
+    assert.equal(r.ward.ready,perfect);
+  }
 });
 
 test('the Astronomer fires fast lightning while fire and ice volleys keep their pace',()=>{

@@ -1,5 +1,5 @@
 import { glint, paint, shadow, symbol } from './illustration.mjs';
-import { monsterStats } from './data.mjs';
+import { monsterStats, counterOpen } from './data.mjs';
 
 const tau=2*Math.PI;
 const clamp=t=>Math.max(0,Math.min(1,t));
@@ -111,15 +111,36 @@ export function drawEnemy(c,m,x,y,t,player,ending,clock,reduced) {
   if(ending) return;
   const top=y-height;
   if(m.elite) glint(c,x+13,top+4,6,'#ffd227');
-  if(aim) {
+  // Keep the marker clear of a scout approaching from above. Use the
+  // committed aim so it stays on the same side throughout the warning.
+  const sideMark=Math.sin(dir)<-0.8;
+  const markX=sideMark ? x-24 : x, markY=sideMark ? top+10 : top;
+  if(counterOpen(m)) {
+    // The shape changes as well as the colour so the timing reads at phone size.
+    c.save();
+    c.translate(markX,markY-10);
+    c.beginPath();
+    c.moveTo(0,-13); c.lineTo(11,0); c.lineTo(0,13); c.lineTo(-11,0);
+    c.closePath();
+    c.fillStyle='#ffdf52';
+    c.fill();
+    c.strokeStyle='#402619';
+    c.lineWidth=2;
+    c.stroke();
+    c.textAlign='center';
+    c.font='1000 17px sans-serif';
+    c.fillStyle='#402619';
+    c.fillText('!',0,6);
+    c.restore();
+  } else if(aim) {
     c.textAlign='center';
     c.font='1000 23px sans-serif';
     c.strokeStyle='#fff6c7';
     c.lineWidth=2;
     c.lineJoin='round';
-    c.strokeText('!',x,top-2);
+    c.strokeText('!',markX,markY-2);
     c.fillStyle='#f22d21';
-    c.fillText('!',x,top-2);
+    c.fillText('!',markX,markY-2);
   } else if(m.state==='trapped') {
     shadow(c,x,y-5,14,4,'#894e20');
     shadow(c,x,y-6,14,1,'#ffce84');

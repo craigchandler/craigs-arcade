@@ -139,7 +139,7 @@ function shop() {
   html += '<div class="shop-note">' + (gear ? 'Gear stays active. Bank different seals to unlock higher ranks.' :
     (active ? '<b>' + active.name + '</b> equipped. ' : 'One ' + disciplines[tab].toLowerCase() + ' skill at a time. ') +
     'Swap freely. Bank ' + practiceItems + '+ treasures in a trip to train equipped skills. Sparks don’t count.') + '</div>';
-  if (tab==='guard') html+='<h3>Elemental wards</h3><small>Block a matching hit before spending a shield. At ranks 2 and 3, perfect counters can recharge your ward. Blocks still count as hits.</small>';
+  if (tab==='guard') html+='<h3>Elemental wards</h3><small>A ready ward blocks a matching hit and its effect before spending a shield. Blocks count as hits. A spent ward gives no protection. At rank 2 or 3, dash through a foe marked with a gold diamond to recharge.</small>';
   const options = Object.entries(gear ? upgrades : training);
   if(tab==='guard') options.sort((a,b)=>Number(!!b[1].element)-Number(!!a[1].element));
   for (const [id,def] of options) {
@@ -233,7 +233,7 @@ function show(name) {
   }
   if (name === 'pause') {
     html = button('resume','Resume','gold') +
-      '<p>' + goal() + '</p><p>Drag or use WASD or arrows to move. Dash with Space or the dash button. Dash through enemies to stun them. Counter just before a strike to dash again instantly.</p>' +
+      '<p>' + goal() + '</p><p>Drag or use WASD or arrows to move. Dash with Space or the dash button. Dash through enemies to stun them. If you make contact while the gold diamond is showing, you land a perfect counter and can dash again immediately.</p>' +
       '<p>The gold arrow points towards a seal. Each seal gives 8s. Bring one or more home for a ' + sealBonus + '-coin bonus. Walk over gems and waystones. Tap Home for the route back. Follow the dotted trail home to bank loot before supplies or hearts run out.</p>' +
       '<small>Seed ' + run.seed + ' · Expedition ' + (save.trips+1) + ' · Best haul ' + save.best + '</small>' +
       button('brief',skies[run.weather].name+' · '+run.contract.name)+

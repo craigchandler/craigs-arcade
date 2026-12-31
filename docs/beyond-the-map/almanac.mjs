@@ -95,7 +95,7 @@ export function fieldNotes(r,s,known,row) {
     const types=wards.map(w=>elements[w].name).join(' · ');
     html+=row(def.name,def.note+'<br>Wards · '+types+'<br>Reward · '+loot[def.prize].name,'<span class="portrait" data-art="'+id+'"></span>');
   }
-  html+='<h3>Field research · '+studied(s)+' species studied</h3><p>Stun a species on three expeditions to study it. Gold crests signal double attacks. Perfect counters earn gold.</p>';
+  html+='<h3>Field research · '+studied(s)+' species studied</h3><p>Stun a species on three expeditions to study it. Dash through a foe marked with a gold diamond for a perfect counter. This restores your dash. Foes with gold crests attack twice and drop gold on their first perfect counter.</p>';
   for (const [id,m] of Object.entries(monsters)) {
     const n=Math.min(3,s.research[id]+Number(!r.settled && r.studied.has(id)));
     const ward=m.element?'<br>Guard · '+elements[m.element].name+' ward':'';

@@ -99,7 +99,7 @@ export const monsters = {
   jackal: {name:'Trail jackal',behaviour:'pursue',sight:6.4,speed:3.1,windup:0.68,
     reach:2.7,range:3.8,rest:1.8,double:true,colour:'#ffb87f',
     note:'Bait its first leap, then sidestep when it turns for a second.'},
-  urchin: { element:'storm',name:'Bog urchin',behaviour:'guard',sight:5.4,speed:0,windup:1.45,
+  urchin: { element:'storm',name:'Bog urchin',behaviour:'guard',sight:5.4,speed:0,windup:1.15,
     range:7.6,rays:Array.from({length:8},(_,i)=>i*Math.PI/4),rest:3,colour:'#ea99fe',
     tip:'Step between the marks before it fires',
     note:'Eight bolts shoot out at once. Step between the marked lanes before it fires.'},
@@ -131,7 +131,7 @@ export const monsters = {
     range: 6, waveSpeed: 4.2, rest: 2.05, colour: '#48c9ef',
     tip: 'Dash through the ring',
     note: 'An icy shockwave rolls out from its feet. Dash through the ring or hide behind cover.' },
-  idol: { element:'storm', name: 'Stone eye', behaviour: 'guard', rays:[0,-0.48,0.48], sight: 5.9, speed: 0, windup: 1.19,
+  idol: { element:'storm', name: 'Stone eye', behaviour: 'guard', rays:[0,-0.48,0.48], sight: 5.9, speed: 0, windup: 0.95,
     range: 7.6, rest: 2.05, colour: '#ff9851',
     note: 'It guards a clearing with three lightning bolts. Slip between them or use cover.' }
 };
@@ -143,6 +143,7 @@ const scaledMonsters = dangerBands.map(band => Object.fromEntries(
   }])
 ));
 export const monsterStats = m => scaledMonsters[m.tier ?? 1][m.kind];
+export const counterOpen = m => (m.state==='aim' && m.time<=0.32) || m.state==='charge';
 
 export const sealBonus = 15; // Once per safe return with one or more seals.
 export const loot = {

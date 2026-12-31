@@ -1,4 +1,4 @@
-import { combat, elements, biomes, hazards, monsters, monsterStats, upgrades, blessings, loot } from './data.mjs';
+import { combat, elements, biomes, hazards, monsters, monsterStats, counterOpen, upgrades, blessings, loot } from './data.mjs';
 import { generate, W, H, camp, dangerTier, region, clear, open, index, distance, randomSource, DANGER, gates, SECRET, BACKTRACK, FLOOD, BRIDGE, SKY_GATE, gateHint } from './world.mjs';
 
 import { startingTime, pickupReach, packValue, skill, maxHealth, trained, perk, capacity } from './progress.mjs';
@@ -296,7 +296,7 @@ function updateMonster(r, m) {
     m.tagged = true;
     m.followUp = false;
     // A precise counter lets the player chain dashes on a crowded trail.
-    if ((m.state === 'aim' && m.time <= 0.32) || m.state === 'charge') {
+    if (counterOpen(m)) {
       refreshDash(r);
       if (technique(r,'acrobat',3)) p.charges=Math.max(p.charges,2);
       message = 'Perfect! Dash ready';

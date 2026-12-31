@@ -26,7 +26,7 @@ export const patterns = {
   fan:{name:'Volley', range:8, time:1.08, rays:[-0.92,-0.46,0,0.46,0.92]},
   twin:{element:'frost', name:'Double wave', time:1.14, range:6.1, waveSpeed:4.4},
   rain:{element:'fire', name:'Firefall', time:1.15, radius:1.25, duration:1.2},
-  orbit:{element:'storm', range:8, name:'Starburst', time:1.55, rays:Array.from({length:10},(_,i) => i*Math.PI/5)}
+  orbit:{element:'storm', range:8, name:'Starburst', time:1.25, rays:Array.from({length:10},(_,i) => i*Math.PI/5)}
 };
 
 // Lingering fields retain the attack that created them even if the
