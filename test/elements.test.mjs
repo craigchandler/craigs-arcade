@@ -40,7 +40,7 @@ test('biome discoveries unlock permanent Guard choices with one active at a time
     assert.ok(!purchase(save,id));
     assert.equal(save.loadout.guard,id);
     const loaded=readSave(JSON.parse(JSON.stringify(save)));
-    assert.deepEqual(createRun(468,loaded).ward,{element,ready:true,left:0});
+    assert.deepEqual(createRun(468,loaded).ward,{element,ready:true,left:0,resistance:element==='storm'?0.1:0.2});
   }
   assert.ok(!equip(save,'vest'));
   assert.ok(equip(save,'fireWard'));
@@ -74,7 +74,7 @@ test('the fire cone respects facing, invulnerability and shield priority',()=>{
   assert.equal(p.health,hp-0.5);
   assert.equal(p.condition.element,'fire');
   for(let i=0;i<72;i++) step(r,idle);
-  assert.equal(p.health,hp-1);
+  assert.equal(p.health,hp-0.9);
   assert.equal(p.condition,null);
 });
 
@@ -241,6 +241,81 @@ test('practice earns recharges only on a new perfect counter after spending the 
 function ticks(r,count,input=idle) {
   for(let i=0;i<count;i++) step(r,input);
 }
+
+test('each ward rank reduces only its matching effect after the full block',()=>{
+  for(const [practice,burnHP,venomHP,chillFrames,boltHP] of [
+    [0,3.1,3.15,72,3.1], [2,3.2,3.3,54,3.2], [5,3.3,3.45,36,3.3]
+  ]) {
+    for(const [element,kind] of [['fire','mantis'],['venom','bud'],['frost','toad'],['storm','idol']]) {
+      const r=arena(element+'Ward',practice), p=r.player;
+      const strike=()=>{
+        cast(r,kind,1.5);
+        r.enemies=[];
+        // Allow the frost wave or bolt to reach the player.
+        for(let i=0;i<30 && !p.immune;i++) step(r,idle);
+      };
+      strike();
+      assert.equal(r.ward.ready,false);
+      assert.equal(p.health,4);
+      assert.equal(p.condition,null);
+      ticks(r,110);
+      strike();
+      if(element==='fire') {
+        assert.equal(p.health,3.5);
+        ticks(r,72);
+        assert.equal(p.health,burnHP);
+      } else if(element==='venom') {
+        assert.equal(p.health,3.75);
+        ticks(r,180);
+        assert.equal(p.health,venomHP);
+        assert.equal(r.events.filter(e=>e.type==='tick').length,3);
+      } else if(element==='frost') {
+        assert.equal(p.health,3);
+        ticks(r,chillFrames-1);
+        assert.equal(p.condition.element,'frost');
+        step(r,idle);
+      } else assert.equal(p.health,boltHP);
+      assert.equal(p.condition,null);
+      assert.equal(r.hits,2);
+      assert.ok(!r.ward.ready);
+    }
+  }
+});
+
+test('spent wards soften repeated ground hazards and preserve fractional health across camp and reload',()=>{
+  for(const [guard,zone,period,hp] of [['fireWard',2,3.1,1.3],['venomWard',5,2.15,1.45]]) {
+    const r=arena(guard,5), p=r.player, i=index(p.x,p.y);
+    p.health=2;
+    r.ground[i]=DANGER;
+    r.zones[i]=r.zone=zone;
+    step(r,idle);
+    assert.equal(p.health,2);
+    ticks(r,period/STEP);
+    assert.equal(r.hits,2);
+    r.ground[i]=PATH;
+    ticks(r,180);
+    assert.equal(p.health,hp);
+    Object.assign(p,camp);
+    step(r,idle);
+    const save=profile();
+    assert.equal(settle(r,save).healed,1);
+    const loaded=readSave(JSON.parse(JSON.stringify(save)));
+    assert.equal(loaded.health,hp+1);
+  }
+});
+
+test('a resisted venom tick can still be fatal, with no rounding residue',()=>{
+  const r=arena('venomWard',5);
+  r.ward.ready=false;
+  r.player.health=0.55;
+  cast(r,'bud',1.5);
+  r.enemies=[];
+  ticks(r,179);
+  assert.equal(r.player.health,0.1);
+  step(r,idle);
+  assert.equal(r.player.health,0);
+  assert.equal(r.outcome,'bud');
+});
 
 test('all eight marked lightning lanes match the swept hit radius, including between ticks',()=>{
   const r=arena('vest');

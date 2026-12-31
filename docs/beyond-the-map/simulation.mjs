@@ -1,4 +1,4 @@
-import { combat, elements, biomes, hazards, monsters, monsterStats, counterOpen, upgrades, blessings, loot } from './data.mjs';
+import { combat, elements, elementalImpact, roundHealth, biomes, hazards, monsters, monsterStats, counterOpen, upgrades, blessings, loot } from './data.mjs';
 import { generate, W, H, camp, dangerTier, region, clear, open, index, distance, randomSource, DANGER, gates, SECRET, BACKTRACK, FLOOD, BRIDGE, SKY_GATE, gateHint } from './world.mjs';
 
 import { startingTime, pickupReach, packValue, skill, maxHealth, trained, perk, capacity } from './progress.mjs';
@@ -20,7 +20,7 @@ export function createRun(seed, save) {
   levels.summit=completeAtlas(save);
   const guard=skills[loadout.guard];
   const run = {
-    ward:guard?.element ? {element:guard.element,ready:true,left:guard.recharges} : null,
+    ward:guard?.element ? {element:guard.element,ready:true,left:guard.recharges,resistance:guard.resistance} : null,
     base,path,rank,medals:[...save.medals],contract:contractFor(seed,save),visits:new Set(),studied:new Set(),defeated:[],
     pressed:0,fused:0,hits:0,tags:0,berries:0,offer:null,lure:null,lureReady:0,emergency:false,lastStand:false,
     passages:new Set(),
@@ -211,7 +211,7 @@ function checkGround(r) {
 
 function loseHealth(r,source,amount) {
   const p=r.player;
-  p.health=Math.max(0,p.health-amount);
+  p.health=Math.max(0,roundHealth(p.health-amount));
   if(p.health) return;
   p.condition=null;
   if (technique(r,'survivor',3) && !r.lastStand) {
@@ -228,7 +228,8 @@ function loseHealth(r,source,amount) {
 function tickCondition(r) {
   const p=r.player, effect=p.condition;
   if(!effect) return;
-  const {duration,parts}=elements[effect.element].status;
+  const {duration}=effect;
+  const {parts}=elements[effect.element].status;
   const age=r.time-effect.start+1e-9;
   if(parts && age>=duration*effect.paid/(parts-1)) {
     effect.paid++;
@@ -257,11 +258,10 @@ function hit(r, source, damage = 1, attack) {
     r.kit = 'used';
     tell(r,'First aid · stored berry used');
   } else {
-    const effect=elements[element]?.status;
-    const part=damage/(effect?.parts ?? 1);
+    const {impact,duration,tick}=elementalImpact(element,r.ward,damage);
     // Keep just one condition. A fresh elemental hit replaces the old one.
-    if(effect) p.condition={element,source,start:r.time,paid:1,damage:part};
-    loseHealth(r,source,part);
+    if(duration) p.condition={element,source,start:r.time,paid:1,duration,damage:tick};
+    loseHealth(r,source,impact);
   }
   if (r.perks.includes('smoke')) {
     refreshDash(r);
@@ -474,12 +474,12 @@ function take(r, item) {
       r.kit = 'packed';
       tell(r,'First aid · berry saved for the next hit');
     }
-    const health = Math.min(maxHealth(r)-r.player.health, info.health + perk(r,'orchard','health') + Number(!r.berries && technique(r,'survivor',2)));
+    const health = Math.min(roundHealth(maxHealth(r)-r.player.health), info.health + perk(r,'orchard','health') + Number(!r.berries && technique(r,'survivor',2)));
     const seconds = Math.min(r.start-r.supplies,info.seconds + (!r.berries && r.base.has('Supply cart') ? 4 : 0) + (r.skills.kit?.seconds || 0) + perk(r,'orchard','seconds'));
     const cured=r.player.condition?.element==='venom';
     if(cured) r.player.condition=null;
     r.berries++;
-    r.player.health += health;
+    r.player.health = roundHealth(r.player.health+health);
     restore(r,seconds);
     item.text = (cured ? 'Venom cured · ' : '') + (health ? '+' + health + ' HP · ' : '') + '+' + Math.round(seconds) + 's';
   } else if (info.effect === 'blessing') {
@@ -522,7 +522,7 @@ function take(r, item) {
       refreshDash(r);
       item.text = 'Trail spark · dash ready';
     }
-    if (info.seal) r.player.health = Math.min(maxHealth(r),r.player.health+perk(r,'mend','health'));
+    if (info.seal) r.player.health = Math.min(maxHealth(r),roundHealth(r.player.health+perk(r,'mend','health')));
     if (!info.refresh && !info.relic && r.perks.includes('honey') && r.foraged < blessings.honey.limit) {
       r.foraged++;
       restore(r,blessings.honey.seconds);

@@ -1,4 +1,4 @@
-import { biomes, sealQuests, monsters, upgrades, training, loot, blessings, sealBonus, campLoot, gemGrade, gemSectors } from './data.mjs';
+import { biomes, sealQuests, monsters, upgrades, training, loot, blessings, sealBonus, campLoot, gemGrade, gemSectors, roundHealth } from './data.mjs';
 
 import {guardians,paths,technique,buildings,cargo,feats} from './atlas.mjs';
 
@@ -51,10 +51,9 @@ export function profile(data) {
   const paidSeeds = Array.isArray(data?.paidSeeds) ?
     [...new Set(data.paidSeeds.filter(n => Number.isInteger(n) && n >= 0 && n < 1000000))] : [];
   const stats=records(data?.stats,['hauls','counters','bosses']);
-  // Keep wounds in quarter hearts across trips. Old whole-heart saves
-  // use the same units and need no migration.
+  // Ward reductions use finer steps than older whole and quarter hearts.
   const hp=data?.health;
-  const health=Number.isFinite(hp) ? validInt(hp*4,MAX_HP*4)/4 || MAX_HP : MAX_HP;
+  const health=Number.isFinite(hp) && hp>0 && hp<=MAX_HP && roundHealth(hp)===hp ? hp : MAX_HP;
   return { version:3, health, harvest, paidSeeds, medals:validList(data?.medals,Object.keys(feats)), branches,path,research,stats,contracts:validInt(data?.contracts), levels, known, owned, loadout, practice, bank: validInt(data?.bank), trips: validInt(data?.trips),
     best: validInt(data?.best), muted: data?.muted === true };
 }
@@ -190,8 +189,8 @@ export function settle(r, save) {
   save.medals.push(...medals);
   // One stay per completed expedition, including rescues. Changing gear,
   // replaying a seed or opening the page again never grants another rest.
-  save.health = Math.min(maxHealth(r),r.player.health + campHealing(r.levels.infirmary));
-  const healed = save.health - r.player.health;
+  save.health = Math.min(maxHealth(r),roundHealth(r.player.health + campHealing(r.levels.infirmary)));
+  const healed = roundHealth(save.health - r.player.health);
   save.trips++;
   return { safe, healed, thinning, promoted, built, medals, moon:safe ? moon : 0, contract:safe ? contract : 0,
     delivery:safe ? delivery : 0, amount, fresh, unlocked, bonus:safe ? bonus : 0, gold:safe ? gold : 0 };

@@ -1,7 +1,7 @@
 import { portrait } from './illustration.mjs';
 import { campHealing, maxHealth } from './progress.mjs';
 import { attackElement, feats, paths, fees, skies, guardians, buildings, books, studied } from './atlas.mjs';
-import { elements, monsters, loot, campLoot, gemGrade, ringLabel } from './data.mjs';
+import { elements, elementalImpact, monsters, loot, campLoot, gemGrade, ringLabel } from './data.mjs';
 import { landscape } from './art.mjs';
 
 export function paintCards(root,r) {
@@ -77,11 +77,14 @@ export function fieldNotes(r,s,known,row) {
     html+='<h3>North Star trials · '+s.medals.length+'/4</h3><p>Complete each trial in one trip to turn a pair of camp pennants blue.</p>';
     for(const [id,feat] of Object.entries(feats)) html+=row(feat.name,feat.goal,s.medals.includes(id)?'✓':'');
   }
-  html+='<h3>Elemental attacks</h3><p>Keep the dot at your feet outside the marks. A ward or shield blocks the hit and its effect. Camp clears all effects.</p>';
-  html+=row('Fire','Lose half a heart now and half after 1.2s. Dash to put out the fire.','<span class="portrait small" data-art="fireWard"></span>');
-  html+=row('Venom','Lose a quarter heart on contact and every second for 3s. Berries stop the damage.','<span class="portrait small" data-art="venomWard"></span>');
-  html+=row('Frost','Lose a heart and walk 20% slower for 1.5s. Your dash stays at full speed.','<span class="portrait small" data-art="frostWard"></span>');
-  html+=row('Lightning','Fast bolts cost a heart. Step between lanes during the warning or hide behind cover.','<span class="portrait small" data-art="stormWard"></span>');
+  html+='<h3>Elemental attacks</h3><p>Keep the dot at your feet outside the marks. Ready wards and shields block the hit and its effect. Camp clears all effects.</p>';
+  if(r.ward) html+='<small>These figures include your '+elements[r.ward.element].name+' ward’s passive protection, even after the block is spent.</small>';
+  const fire=elementalImpact('fire',r.ward), venom=elementalImpact('venom',r.ward);
+  const frost=elementalImpact('frost',r.ward), storm=elementalImpact('storm',r.ward);
+  html+=row('Fire','Lose '+fire.impact+' ♥ now and '+fire.tick+' ♥ after '+fire.duration+'s. Dash to put out the fire.','<span class="portrait small" data-art="fireWard"></span>');
+  html+=row('Venom','Lose '+venom.impact+' ♥ now and '+venom.tick+' ♥ each second for '+venom.duration+'s. Berries stop the damage.','<span class="portrait small" data-art="venomWard"></span>');
+  html+=row('Frost','Lose '+frost.impact+' ♥ and walk 20% slower for '+frost.duration+'s. Your dash stays at full speed.','<span class="portrait small" data-art="frostWard"></span>');
+  html+=row('Lightning','Fast bolts cost '+storm.impact+' ♥. Step between lanes during the warning or hide behind cover.','<span class="portrait small" data-art="stormWard"></span>');
   html+='<h3>Collections</h3>';
   for(const group of books) {
     const count=group.keys.filter(k=>s.known.includes(k)).length;

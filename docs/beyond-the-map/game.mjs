@@ -139,7 +139,7 @@ function shop() {
   html += '<div class="shop-note">' + (gear ? 'Gear stays active. Bank different seals to unlock higher ranks.' :
     (active ? '<b>' + active.name + '</b> equipped. ' : 'One ' + disciplines[tab].toLowerCase() + ' skill at a time. ') +
     'Swap freely. Bank ' + practiceItems + '+ treasures in a trip to train equipped skills. Sparks don’t count.') + '</div>';
-  if (tab==='guard') html+='<h3>Elemental wards</h3><small>A ready ward blocks a matching hit and its effect before spending a shield. Blocks count as hits. A spent ward gives no protection. At rank 2 or 3, dash through a foe marked with a gold diamond to recharge.</small>';
+  if (tab==='guard') html+='<h3>Elemental wards</h3><small>Passive protection lasts all trip. A ready ward also blocks a matching hit before shields. Blocks count as hits. ↻ shows how many recharges remain. Dash through a foe marked with a gold diamond to recharge once per foe.</small>';
   const options = Object.entries(gear ? upgrades : training);
   if(tab==='guard') options.sort((a,b)=>Number(!!b[1].element)-Number(!!a[1].element));
   for (const [id,def] of options) {
@@ -174,7 +174,7 @@ function loadoutDetails() {
   for (const id of Object.values(run.loadout)) {
     const def = run.skills[id];
     let progress = def.slot === 'trade' ? tradeProgress(run) : '';
-    if (def.element) progress = (run.ward.ready ? 'Ready' : 'Spent') + ' · Recharges left ' + run.ward.left;
+    if (def.element) progress = (run.ward.ready ? 'Block ready' : 'Passive only') + ' · Recharges left ' + run.ward.left;
     if (id === 'kit') progress = { empty:'Ready to store a berry', packed:'Berry packed', used:'Berry used' }[run.kit];
     if (id === 'snare') progress = (def.uses-run.traps) + ' snares left';
     if (id === 'gaiters') progress = (def.uses-run.refunds) + ' recharges left';
@@ -609,11 +609,17 @@ function hud() {
   const badge=$('ward');
   badge.hidden=!run.ward || !run.active;
   if(run.ward) {
-    const {element,ready,left}=run.ward;
-    const status=element+ready+left;
+    const {element,ready,left,resistance}=run.ward;
+    const status=element+ready+left+resistance;
     if(badge.dataset.status!==status) {
       badge.dataset.status=status;
-      badge.innerHTML=icon(element+'Ward')+'<span>'+elements[element].name+' · '+(ready?'Ready':left?'Counter':'Spent')+'</span>';
+      const amount=Math.round(resistance*100)+'%';
+      const name=elements[element].name;
+      const effect=elements[element].status?.short ?? name;
+      const label=ready ? name+' · Ready' : effect+' −'+amount+(left?' ↻'+left:'');
+      badge.innerHTML=icon(element+'Ward')+'<span>'+label+'</span>';
+      badge.setAttribute('aria-label',name+' ward. '+amount+' less '+elements[element].protection+'. '+
+        (ready?'Block ready.':left?'Counter to recharge. Recharges left '+left+'.':'Passive only.'));
       badge.classList.toggle('spent',!ready);
       decorate(badge);
     }
@@ -648,10 +654,10 @@ function hud() {
   const hint=$('hint'), effect=p.condition;
   hint.hidden=!run.active || (!effect && !run.gate && run.hintTime<=0);
   if(effect) {
-    const ink=elements[effect.element], {label,hint:advice,duration}=ink.status;
+    const ink=elements[effect.element], {label,hint:advice}=ink.status;
     hint.classList.add('condition');
     hint.style.setProperty('--tint',ink.colour);
-    hint.style.setProperty('--remaining',100*(1-(run.time-effect.start)/duration)+'%');
+    hint.style.setProperty('--remaining',100*(1-(run.time-effect.start)/effect.duration)+'%');
     setText(hint,label+' · '+advice);
   } else {
     hint.classList.remove('condition');

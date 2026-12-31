@@ -331,8 +331,7 @@ h3{margin:22px 0 4px;color:#ffdc8b;font-size:18px}
 
 #ward{display:flex;align-items:center;justify-content:center;gap:5px;margin-top:7px;font-size:13px;padding:4px;pointer-events:none}
 #ward i{width:21px}
-#ward.spent{color:#ffd391}
-#ward.spent i{filter:grayscale(1)}
+#ward.spent{color:#ffd391;font-size:clamp(11px,3.1vw,13px);gap:3px}
 .workshop h3{margin:12px 0 4px}
 @media(max-width:365px){#ward{font-size:12px;gap:3px}}
 @media(max-height:480px){#ward{font-size:12px;margin-top:5px;padding:2px}}

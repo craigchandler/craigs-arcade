@@ -75,14 +75,29 @@ export function ringLabel(index) {
 
 // Element IDs are shared by attacks, protective training and the journal.
 export const elements = {
-  fire: {name:'Fire', requires:'Cinder Ridge', colour:'#ff7135', light:'#ffec92', frame:0,
-    status:{label:'Burning',hint:'Dash to put out the fire',duration:1.2,parts:2}},
-  frost: {name:'Frost', requires:'Frostpine', colour:'#3cc9ff', light:'#dcffff', frame:1,
-    status:{label:'Chilled',hint:'Dash at full speed',duration:1.5,pace:0.8}},
-  storm: {name:'Lightning', boltSpeed:20, boltRadius:0.36, requires:'Mirewater', colour:'#aa87ff', light:'#fff471', frame:2},
-  venom: {name:'Venom', requires:'Duskwood', colour:'#91ed4d', light:'#eeff95', frame:3,
+  fire: {name:'Fire', requires:'Cinder Ridge', colour:'#ff7135', light:'#ffec92', frame:0, protection:'burn damage',
+    status:{label:'Burning',short:'Burn',hint:'Dash to put out the fire',duration:1.2,parts:2}},
+  frost: {name:'Frost', requires:'Frostpine', colour:'#3cc9ff', light:'#dcffff', frame:1, protection:'time chilled',
+    status:{label:'Chilled',short:'Chill',hint:'Dash at full speed',duration:1.5,pace:0.8}},
+  storm: {name:'Lightning', boltSpeed:20, boltRadius:0.36, requires:'Mirewater', colour:'#aa87ff', light:'#fff471', frame:2, protection:'lightning damage'},
+  venom: {name:'Venom', requires:'Duskwood', colour:'#91ed4d', light:'#eeff95', frame:3, protection:'venom damage over time',
     status:{label:'Poisoned',hint:'Berries cure venom',duration:3,parts:4}}
 };
+
+// The smallest change is 0.05 hearts. Keep hits, healing and saves on
+// the same scale so repeated ticks cannot leave a sliver of phantom HP.
+export const roundHealth = hp => Math.round(hp*20)/20;
+
+// Unblocked damage, shared with the journal. Wards soften the secondary
+// effect. Only elements with no secondary effect reduce the initial hit.
+export function elementalImpact(element,ward,damage=1) {
+  const status=elements[element]?.status;
+  const scale=ward && ward.element===element ? 1-ward.resistance : 1;
+  const impact=damage/(status?.parts ?? 1);
+  if (!status) return {impact:roundHealth(impact*scale)};
+  const duration=status.parts ? status.duration : Math.round(100*status.duration*scale)/100;
+  return {impact,duration,tick:status.parts ? roundHealth(impact*scale) : 0};
+}
 
 export const hazards = {
   briar: { radius:0.72, snare: 0.52, damage: 1 },
@@ -194,9 +209,9 @@ export const disciplines = { gear: 'Gear', travel: 'Travel', guard: 'Guard', tra
 const wards = Object.fromEntries(Object.entries(elements).map(([element,def])=>[
   element+'Ward', {
     name:def.name+' ward', slot:'guard', requires:def.requires, price:72, element,
-    ranks:{recharges:[0,1,2]},
-    describe: d => 'Block one '+def.name.toLowerCase()+' hit per trip.' +
-      (d.recharges ? ' Recharge '+(d.recharges===1?'once':'twice')+' with perfect counters on different foes.' : '')
+    ranks:{recharges:[0,1,2],resistance:def.status ? [0.2,0.4,0.6] : [0.1,0.2,0.3]},
+    describe: d => percent(d.resistance)+' less '+def.protection+'. Block one '+def.name.toLowerCase()+' hit.' +
+      (d.recharges ? ' Recharge '+(d.recharges===1?'once':'twice')+' with perfect counters.' : '')
   }
 ]));
 
