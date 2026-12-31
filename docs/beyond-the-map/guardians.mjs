@@ -1,6 +1,6 @@
 import { guardians, patterns } from './atlas.mjs';
 import { distance, open, index } from './world.mjs';
-import { loot } from './data.mjs';
+import { combat, loot } from './data.mjs';
 
 // Bosses commit to fixed marks during the entire warning. A successful
 // counter or a pass through the recovery window breaks one armour plate.
@@ -26,6 +26,7 @@ function prepare(r,b) {
 }
 
 function strike(r,b) {
+  b.firedAt=r.time;
   const def=patterns[b.attack];
   if (b.attack==='rush') {
     b.state='charge';
@@ -34,7 +35,7 @@ function strike(r,b) {
   }
   if (def.rays) for (const offset of def.rays) {
     const a=offset+b.angle;
-    r.shots.push({x:b.x,y:b.y,dx:Math.cos(a),dy:Math.sin(a),time:2,kind:b.kind});
+    r.shots.push({x:b.x,y:b.y,dx:Math.cos(a),dy:Math.sin(a),time:def.range/combat.boltSpeed,kind:b.kind,attack:b.attack});
   }
   if (def.waveSpeed) for (const age of [0,-0.82]) {
     r.fields.push({x:b.x,y:b.y,age,radius:0,attack:b.attack,kind:b.kind});
@@ -91,7 +92,7 @@ export function updateGuardians(r,dt,hit,refresh,tell) {
       } else {
         b.x=x;
         b.y=y;
-        if (distance(b,p)<0.9) hit(r,b.kind);
+        if (distance(b,p)<combat.rushRadius) hit(r,b.kind);
       }
     } else if (b.state==='aim') {
       if (b.time<=0) strike(r,b);

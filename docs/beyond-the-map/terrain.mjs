@@ -8,10 +8,20 @@ export function hash(x,y) {
   a = Math.imul(a ^ a >>> 16,2654435761);
   return (a ^ a >>> 15) >>> 0;
 }
-const colours = [
-  [[161,178,62],[240,186,114]], [[51,150,129],[183,150,113]],
-  [[195,108,64],[150,71,55]], [[151,200,230],[101,145,193]],
-  [[225,196,75],[205,129,53]], [[143,87,170],[204,137,178]]
+// Each scene has a ground wash, trail, deep shade and its own set of
+// silhouettes. The lighter details also break up open ground.
+const scenes = [
+  {grass:[161,178,62], path:[240,186,114], shade:[22,62,61]},
+  {grass:[64,161,132], path:[189,153,112], shade:[19,71,76],
+    sheet:'bog', crowns:[0,1,1], rock:2, fringe:5, accents:[3,8,9]},
+  {grass:[142,85,70], path:[226,139,80], shade:[59,40,56],
+    sheet:'ridge', crowns:[0,1,0,3], rock:2, fringe:4, accents:[1,12]},
+  {grass:[166,207,224], path:[102,151,193], shade:[36,71,107],
+    sheet:'ridge', crowns:[5,5,4], rock:6, fringe:0, accents:[7,13]},
+  {grass:[225,186,83], path:[199,117,57], shade:[117,68,46],
+    sheet:'ridge', crowns:[8,9,8], rock:10, fringe:3, accents:[11,14,11,15]},
+  {grass:[124,87,155], path:[204,142,182], shade:[42,30,81],
+    sheet:'bog', crowns:[4,5,4], rock:6, fringe:2, accents:[7,10,11]}
 ];
 const campProp = (x,y) => y===camp.y-1 && [-3,-2,2].includes(x-camp.x);
 const water = t => t===RIVER || t===FLOOD || t===BRIDGE;
@@ -25,10 +35,10 @@ function floor(c,tile,zone,ox,oy,pigment) {
     const samples=[];
     for(let j=0;j<=8;j++) for(let i=0;i<=8;i++) {
       const x=ox/T+i,y=oy/T+j,t=tile(x,y),z=zone(x,y);
-      const [grass,path]=colours[z];
+      const {grass,path,shade}=scenes[z];
       const depth=t===WOOD && !campProp(x,y);
       const light=0.98 + Math.sin(x*1.26+y*0.8)*0.05 + Math.sin(y*0.95-x*0.36)*0.045;
-      samples.push([...(depth ? [22,62,61] : grass.map(v=>v*light)),...path,Number(t===PATH || campProp(x,y))]);
+      samples.push([...(depth ? shade : grass.map(v=>v*light)),...path,Number(t===PATH || campProp(x,y))]);
     }
     for(let j=0,k=0;j<chunk;j++) {
       const y=j/T,sy=y%1, row=Math.floor(y)*9;
@@ -85,12 +95,18 @@ function grove(c,tile,zone,x,y,i,j,h) {
   // smaller on the path side so the foliage never hides a way through.
   const isolated=(west&&east)||(north&&south);
   if(z) {
-    if(!edge && h%5<2) return;
-    const kind=[0,1,4,0,3,2][z];
-    const w=(isolated?34:north?38:edge?55:62)+h%13;
-    const u=i+(Number(west)-Number(east))*(w*0.44-11)+dx;
-    paint(c,'fringe',kind,u,j+dy+13-w*0.43,w,flip);
-    if(edge && variant<30) paint(c,'canopy',13,i,j+7,21,flip);
+    if(!edge && h%5<3) return;
+    const {sheet,crowns,rock,fringe,accents}=scenes[z];
+    const border=Number(west)-Number(east);
+    const w=(isolated?31:north?39:south?67:edge?57:76)+h%11;
+    const u=i+border*(w*0.43-12)+dx*0.55;
+    const v=j+dy+13-w*0.43;
+    const frame=isolated||variant<10 ? rock : crowns[(h>>>6)%crowns.length];
+    if(!isolated && variant>77) paint(c,'fringe',fringe,u,v,w,flip);
+    else paint(c,sheet,frame,u,v,w,flip);
+    if(edge && !isolated && variant%3) {
+      paint(c,sheet,accents[(h>>>13)%accents.length],i-border*9+dx,j+(north?-5:5)+dy,21+h%12,flip);
+    }
     return;
   }
   if(!edge) {
@@ -168,8 +184,10 @@ export function terrain() {
           c.globalAlpha=0.55;
           paint(c,'gear',7,i+h%15-7,j+(h>>>7)%15-7,6+h%4,!!(h%2));
           c.globalAlpha=1;
-        } else if(t===GRASS && !zone(x,y) && h%6===0) {
-          if(h%24===0) paint(c,'gear',8,i,j,16);
+        } else if(t===GRASS && h%6===0) {
+          const {sheet,accents}=scenes[zone(x,y)];
+          if(sheet) paint(c,sheet,accents[(h>>>11)%accents.length],i+(h>>>4)%9-4,j+h%9-4,9+(h>>>5)%8,h%5<2);
+          else if(h%24===0) paint(c,'gear',8,i,j,16);
           else paint(c,'canopy',14,i+(h>>>9)%13-6,j+h%11-5,7+(h>>>5)%7);
         }
       }

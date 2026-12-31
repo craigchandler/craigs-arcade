@@ -21,7 +21,7 @@ main{position:relative;isolation:isolate;touch-action:none}
 [hidden]{display:none!important}
 #world,.shade{display:block;position:absolute;inset:0;width:100%;height:100%}
 canvas{display:block}
-#chart,.portrait canvas:not(.illustration){image-rendering:pixelated}
+#chart{image-rendering:pixelated}
 #loading{position:absolute;inset:0;margin:auto;color:var(--gold)}
 #ending{position:absolute;left:0;right:0;bottom:23%;opacity:0;text-align:center;
   font: bold 27px var(--serif);text-shadow:0 2px 4px #001225,0 0 8px #001225;
@@ -304,13 +304,13 @@ h3{margin:22px 0 4px;color:#ffdc8b;font-size:18px}
 .workshop h2{font-size:clamp(16px,5vw,23px)}
 @media(max-width:640px) and (orientation:portrait) {
   #brief{width:220px;min-height:48px;font-size:14px;padding:4px 10px}
-  #boss{top:calc(var(--top) + 146px);font-size:13px}
+  #boss{top:calc(var(--top) + 154px);font-size:13px}
 }
 @media(max-height:650px) and (orientation:portrait) {
   header{top:calc(var(--top) + 116px)}
   #title{font-size:24px}
   #brief{min-height:44px;padding-block:1px}
-  #boss{top:calc(var(--top) + 135px)}
+  #boss{top:calc(var(--top) + 151px)}
 }
 @media(max-height:540px) and (orientation:landscape) {
   #brief{min-height:44px;width:min(212px,35vw);font-size:13px;padding-block:1px}
@@ -320,3 +320,11 @@ h3{margin:22px 0 4px;color:#ffdc8b;font-size:18px}
 .pins{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px}
 .pins button{font-size:14px;padding:6px}
 .pins button[aria-pressed=true]{border-color:var(--gold);color:var(--gold)}
+
+#ward{display:flex;align-items:center;justify-content:center;gap:5px;margin-top:7px;font-size:13px;padding:4px;pointer-events:none}
+#ward i{width:21px}
+#ward.spent{color:#ffd391}
+#ward.spent i{filter:grayscale(1)}
+.workshop h3{margin:12px 0 4px}
+@media(max-width:365px){#ward{font-size:12px;gap:3px}}
+@media(max-height:480px){#ward{font-size:12px;margin-top:5px;padding:2px}}

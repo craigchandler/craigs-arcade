@@ -73,52 +73,64 @@ export function ringLabel(index) {
   return from + '–' + (campLoot.bands[index].until-1) + ' m';
 }
 
+// Element IDs are shared by attacks, protective training and the journal.
+export const elements = {
+  fire: {name:'Fire', requires:'Cinder Ridge', colour:'#ff7135', light:'#ffec92', frame:0},
+  frost: {name:'Frost', requires:'Frostpine', colour:'#3cc9ff', light:'#dcffff', frame:1},
+  storm: {name:'Lightning', requires:'Mirewater', colour:'#aa87ff', light:'#fff471', frame:2},
+  venom: {name:'Venom', requires:'Duskwood', colour:'#91ed4d', light:'#eeff95', frame:3}
+};
+
 export const hazards = {
   briar: { snare: 0.52, damage: 1 },
   mud: { slow: 0.43, drain: 2 },
   snow: { slow: 0.26, drain: 1 },
   sand: { slow: 1, drain: 3 },
-  spores: { period: 2.15, warn: 0.82, live: 0.52, damage: 1 },
-  vent: { period: 3.1, warn: 0.95, live: 1.15, damage: 1 }
+  spores: { element:'venom', period: 2.15, warn: 0.82, live: 0.52, damage: 1 },
+  vent: { element:'fire', period: 3.1, warn: 0.95, live: 1.15, damage: 1 }
 };
 
+// Collision sizes in tiles, also used for the attack markings.
+export const combat = { waveHalfWidth:0.26, boltRadius:0.47, boltSpeed:4, chargeRadius:0.76, rushRadius:0.9 };
 export const monsters = {
   jackal: {name:'Trail jackal',behaviour:'pursue',sight:6.4,speed:3.1,windup:0.68,
     reach:2.7,range:3.8,rest:1.8,double:true,colour:'#ffb87f',
     note:'Bait its first leap, then sidestep when it turns for a second.'},
-  urchin: {name:'Bog urchin',behaviour:'guard',sight:5.4,speed:0,windup:1.1,
+  urchin: { element:'storm',name:'Bog urchin',behaviour:'guard',sight:5.4,speed:0,windup:1.1,
     range:7.6,rays:Array.from({length:8},(_,i)=>i*Math.PI/4),rest:2.2,colour:'#ea99fe',
-    note:'Eight spines radiate outwards. Stand back to let gaps open.'},
-  gecko: {name:'Glass skink',behaviour:'lob',sight:6.5,speed:0,windup:0.92,
+    tip:'Stand between the bolts',
+    note:'Eight electric spines radiate outwards. Stand back to let gaps open.'},
+  gecko: { element:'fire',name:'Glass skink',behaviour:'lob',sight:6.5,speed:0,windup:0.92,
     range:1.18,lead:0,duration:3,rest:1.85,scatter:true,colour:'#f59347',
-    note:'Two patches of fire block your tracks. Keep moving sideways.'},
-  shade: {name:'Bell wraith',behaviour:'pursue',sight:8,speed:3.4,windup:0.82,
+    tip:'Leave both fire marks',
+    note:'Two explosions leave burning ground. Keep moving sideways.'},
+  shade: { element:'storm',name:'Bell wraith',behaviour:'pursue',sight:8,speed:3.4,windup:0.82,
     reach:2.6,range:3.7,rest:1.45,colour:'#ffa4fa',
     note:'Drawn to cursed relics. It follows through walls. Stun it with a dash.'},
   slime: { name: 'Gumdrop', behaviour: 'pursue', sight: 5.7, speed: 3.35, windup: 0.58,
     reach: 2.25, range: 3.4, rest: 1.1, colour: '#ff6478',
     note: 'It follows, then springs in a straight line. Sidestep the red stripe.' },
-  bud: { name: 'Snaproot', behaviour: 'ambush', sight: 2.85, speed: 0, windup: 0.69,
+  bud: { element:'venom', name: 'Snaproot', behaviour: 'ambush', sight: 2.85, speed: 0, windup: 0.69,
     range: 2.5, rest: 1.65, colour: '#facc54',
     note: 'A buried bud snaps at everything inside its ring. Bait it and double back.' },
   boar: { name: 'Bristleback', behaviour: 'patrol', sight: 5.1, speed: 2.1, windup: 0.72,
     range: 6.5, rest: 1.55, colour: '#e193fd',
     note: 'It patrols the trail and charges on sight. Dodge sideways and pass as it rests.' },
-  cap: { name: 'Blightcap', behaviour: 'lob', sight: 6.2, speed: 0, windup: 1.05,
+  cap: { element:'venom', name: 'Blightcap', behaviour: 'lob', sight: 6.2, speed: 0, windup: 1.05,
     range: 1.55, lead: 1.6, duration: 2.7, rest: 1.6, colour: '#d394ff',
     tip: 'Turn away from the crosshairs',
-    note: 'It spits ahead of you. Turn away from the crosshairs. The purple pool lingers.' },
-  mantis: { name: 'Hookwing', behaviour: 'cleave', sight: 4.1, speed: 0, windup: 0.88,
+    note: 'It spits ahead of you. Turn away from the crosshairs. The venom pool lingers.' },
+  mantis: { element:'fire', name: 'Hookwing', behaviour: 'cleave', sight: 4.1, speed: 0, windup: 0.88,
     range: 4.5, arc: 1.05, rest: 1.4, colour: '#71ffd3',
-    tip: 'Dash behind the slash',
-    note: 'It slashes a wide fan. Dash behind it or break line of sight.' },
-  toad: { name: 'Drumtoad', behaviour: 'wave', sight: 5.4, speed: 0, windup: 0.95,
+    tip: 'Dash behind the flames',
+    note: 'It sweeps a cone of fire. Dash behind it or break line of sight.' },
+  toad: { element:'frost', name: 'Drumtoad', behaviour: 'wave', sight: 5.4, speed: 0, windup: 0.95,
     range: 6, waveSpeed: 4.2, rest: 2.05, colour: '#48c9ef',
     tip: 'Dash through the ring',
-    note: 'A shockwave rolls out from its feet. Dash through the ring or hide behind cover.' },
-  idol: { name: 'Stone eye', behaviour: 'guard', sight: 5.9, speed: 0, windup: 0.84,
+    note: 'An icy shockwave rolls out from its feet. Dash through the ring or hide behind cover.' },
+  idol: { element:'storm', name: 'Stone eye', behaviour: 'guard', rays:[0,-0.48,0.48], sight: 5.9, speed: 0, windup: 0.84,
     range: 7.6, rest: 1.25, colour: '#ff9851',
-    note: 'It guards a clearing with three bolts. Slip between them or use cover.' }
+    note: 'It guards a clearing with three lightning bolts. Slip between them or use cover.' }
 };
 
 const scaledMonsters = dangerBands.map(band => Object.fromEntries(
@@ -175,6 +187,15 @@ export const upgrades = {
 // Permanent training. Only one purchase per discipline can be active.
 // Prerequisites are journal keys, so discoveries on older saves count too.
 export const disciplines = { gear: 'Gear', travel: 'Travel', guard: 'Guard', trade: 'Trade' };
+const wards = Object.fromEntries(Object.entries(elements).map(([element,def])=>[
+  element+'Ward', {
+    name:def.name+' ward', slot:'guard', requires:def.requires, price:72, element,
+    ranks:{recharges:[0,1,2]},
+    describe: d => 'Block one '+def.name.toLowerCase()+' hit per trip.' +
+      (d.recharges ? ' Recharge '+(d.recharges===1?'once':'twice')+' with perfect counters on different foes.' : '')
+  }
+]));
+
 export const training = {
   rush: { slot: 'travel', name: 'Quickstep', price: 38, duration: 1, ranks: { boost:[0.05,0.10,0.15] },
     describe: d => 'Run ' + percent(d.boost) + ' faster for 1s after each dash.' },
@@ -201,6 +222,8 @@ export const training = {
     describe: d => 'Bolts fly ' + percent(1-d.speed) + ' slower. Dash to shatter nearby bolts.' },
   parry: { slot: 'guard', name: 'Riposte', price: 170, requires: 'leaf', ranks: { uses:[1,2,3] },
     describe: d => 'Earn a shield per perfect counter. Up to ' + d.uses + ' per trip.' },
+
+  ...wards,
 
   insurance: { slot: 'trade', name: 'Salvage crew', price: 34, ranks: { recovery:[0.41,0.48,0.55] },
     describe: d => 'Rescue keeps ' + percent(d.recovery) + ' of your haul. Relics still need a safe return.' },

@@ -1,10 +1,10 @@
-import { biomes, hazards, monsters, monsterStats, upgrades, blessings, loot } from './data.mjs';
+import { combat, biomes, hazards, monsters, monsterStats, upgrades, blessings, loot } from './data.mjs';
 import { generate, W, H, camp, dangerTier, region, open, index, distance, randomSource, DANGER, gates, SECRET, BACKTRACK, FLOOD, BRIDGE, SKY_GATE, gateHint } from './world.mjs';
 
 import { startingTime, pickupReach, packValue, skill, maxHealth, trained, perk, capacity } from './progress.mjs';
 export { MAX_HP, journalKeys, profile, purchase, capacity, value, settle } from './progress.mjs';
 
-import { buildings, technique, contractFor, completeAtlas, patterns } from './atlas.mjs';
+import { attackElement, buildings, technique, contractFor, completeAtlas, patterns } from './atlas.mjs';
 import { updateGuardians } from './guardians.mjs';
 
 export const STEP = 1 / 60;
@@ -17,7 +17,9 @@ export function createRun(seed, save) {
   const path=save.path,rank=save.branches[path] || 0;
   levels.returnGate=path==='engineer' && rank>=2;
   levels.summit=completeAtlas(save);
+  const guard=skills[loadout.guard];
   const run = {
+    ward:guard?.element ? {element:guard.element,ready:true,left:guard.recharges} : null,
     base,path,rank,medals:[...save.medals],contract:contractFor(seed,save),visits:new Set(),studied:new Set(),defeated:[],
     pressed:0,fused:0,hits:0,tags:0,berries:0,offer:null,lure:null,lureReady:0,emergency:false,lastStand:false,
     passages:new Set(),
@@ -192,10 +194,19 @@ export function hazardAt(r, x, y) {
   return { ...def, state: phase < def.live ? 'live' : phase > def.period - def.warn ? 'warn' : 'safe' };
 }
 
-function hit(r, source, damage = 1) {
+function hit(r, source, damage = 1, attack) {
   const p = r.player;
   if (p.immune > 0 || p.dash > 0) return;
   r.hits++;
+  // A block is still a hit for no-hit contracts. Spend the specialised
+  // ward before a general shield, never on a dodge or while immune.
+  if (r.ward?.ready && r.ward.element===attackElement(source,attack)) {
+    r.ward.ready=false;
+    p.immune=1.75;
+    p.wardUntil=r.time+0.55;
+    r.events.push({type:'ward',element:r.ward.element,x:p.x,y:p.y});
+    return;
+  }
   if (p.blocks) p.blocks--;
   else if (r.kit === 'packed') {
     r.kit = 'used';
@@ -231,7 +242,7 @@ function updateMonster(r, m) {
   if (d < 5 && !r.finds.includes(m.kind)) {
     discover(r, m.kind);
     if (def.tip && !r.known.has(m.kind)) tell(r,def.name + ' · ' + def.tip,4);
-    else if (r.first) tell(r, 'Dodge red attacks · dash through to stun', 4);
+    else if (r.first) tell(r, 'Dodge the marks · dash through to stun', 4);
   }
   if (p.dash > 0 && d < 1.05 && m.state !== 'stunned') {
     let message = '';
@@ -249,6 +260,11 @@ function updateMonster(r, m) {
       if (!m.countered) {
         m.countered = true;
         r.counters++;
+        if (r.ward?.left && !r.ward.ready) {
+          r.ward.ready=true;
+          r.ward.left--;
+          message='Perfect! Ward restored';
+        }
         if (m.elite) r.items.push({kind:'gold',x:m.x,y:m.y});
         if (technique(r,'acrobat',2) && r.counters<=6) restore(r,1);
         if (trained(r,'parry') && r.counters <= r.skills.parry.uses) {
@@ -280,13 +296,14 @@ function updateMonster(r, m) {
   }
   if (m.state === 'aim') {
     if (m.time > 0) return;
+    m.firedAt=r.time;
     // Gold crests and jackals always signal the second attack again.
     m.followUp=(m.elite || def.double) && !m.followUp;
     const rest=m.followUp ? 0.24 : def.rest;
     if (ai === 'guard') {
-      for (const offset of def.rays || [0,-0.48,0.48]) {
+      for (const offset of def.rays) {
         const angle=m.angle+offset;
-        r.shots.push({ x: m.x, y: m.y, dx: Math.cos(angle), dy: Math.sin(angle), time: 1.9, kind: m.kind });
+        r.shots.push({ x: m.x, y: m.y, dx: Math.cos(angle), dy: Math.sin(angle), time: def.range/combat.boltSpeed, kind: m.kind });
       }
       transition(m, 'rest', rest);
     } else if (ai === 'lob' || ai === 'wave') {
@@ -300,7 +317,7 @@ function updateMonster(r, m) {
       const within = !def.arc || Math.cos(angle-m.angle) >= Math.cos(def.arc);
       if (within && d < def.range && visible(r, p, m)) hit(r, m.kind);
       transition(m, 'rest', rest);
-      r.events.push({ type: 'snap', x: m.x, y: m.y, range: def.range, angle:m.angle, arc:def.arc });
+      r.events.push({ type: 'snap', kind:m.kind, x: m.x, y: m.y, range: def.range, angle:m.angle, arc:def.arc });
     } else transition(m, 'charge', def.range / def.charge);
     return;
   }
@@ -310,7 +327,7 @@ function updateMonster(r, m) {
     else {
       m.x = x;
       m.y = y;
-      if (distance(m, p) < 0.76) hit(r, m.kind);
+      if (distance(m, p) < combat.chargeRadius) hit(r, m.kind);
     }
     return;
   }
@@ -583,23 +600,23 @@ export function step(r, input) {
     if (def.waveSpeed) {
       f.radius = f.age * def.waveSpeed;
       if (f.radius > def.range) return false;
-      if (Math.abs(distance(f,p)-f.radius) < 0.26 && visible(r,f,p)) hit(r,f.kind);
+      if (Math.abs(distance(f,p)-f.radius) < combat.waveHalfWidth && visible(r,f,p)) hit(r,f.kind,1,f.attack);
     } else {
       if (f.age >= def.duration) return false;
-      if (distance(f,p) < f.radius && visible(r,f,p)) hit(r,f.kind);
+      if (distance(f,p) < f.radius && visible(r,f,p)) hit(r,f.kind,1,f.attack);
     }
     return true;
   });
   const mirror = trained(r,'deflect');
-  const boltStep = 4 * STEP * (mirror ? r.skills.deflect.speed : 1);
+  const boltStep = combat.boltSpeed * STEP * (mirror ? r.skills.deflect.speed : 1);
   r.shots = r.shots.filter(s => {
     if (s.cleared || (mirror && p.dash && distance(s,p) <= r.skills.deflect.radius)) return false;
     s.x += s.dx * boltStep;
     s.y += s.dy * boltStep;
-    s.time -= boltStep / 4;
+    s.time -= boltStep / combat.boltSpeed;
     if (!clear(r, s.x, s.y, 0.1) || s.time < 0) return false;
-    if (distance(s, p) > 0.47) return true;
-    hit(r, s.kind);
+    if (distance(s, p) > combat.boltRadius) return true;
+    hit(r,s.kind,1,s.attack);
     return false;
   });
   if (r.outcome) return;

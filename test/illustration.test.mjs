@@ -1,7 +1,9 @@
 import { before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { loadArt } from '../docs/beyond-the-map/illustration.mjs';
+import { biomes, loot, elements, monsters } from '../docs/beyond-the-map/data.mjs';
+import { guardians } from '../docs/beyond-the-map/atlas.mjs';
+import { loadArt, symbol } from '../docs/beyond-the-map/illustration.mjs';
 import { drawScout, drawEnemy } from '../docs/beyond-the-map/motion.mjs';
 
 // Exercise the same atlas lookup as the browser without installing a DOM
@@ -58,11 +60,29 @@ test('Fernwood patrols, warnings and lunges read as different poses in every dir
   for(const kind of ['jackal','boar']) for(const angle of [0,Math.PI/2,Math.PI,-Math.PI/2]) {
     const frame=state=>sprite(c=>{
       const enemy=Object.freeze({kind,state,angle,time:0.2,dir:1,x:0,y:0,home:{x:1,y:1}});
-      drawEnemy(c,enemy,50,50,0.25,null,{x:1,y:0});
+      drawEnemy(c,enemy,50,50,0.25,{x:1,y:0});
     });
     const warning=frame('aim');
     assert.notEqual(frame('idle'),frame('charge'));
     assert.notEqual(warning,frame('charge'));
     assert.notEqual(warning,frame('idle'));
+  }
+});
+
+test('biome creatures and the wraith have distinct idle, warning, release and recovery art',()=>{
+  for(const kind of ['urchin','gecko','toad','mantis','cap','shade']) {
+    const poses=new Set();
+    for(const [state,age] of [['idle',1],['aim',1],['rest',0.15],['rest',0.45]]) {
+      const m={kind,state,angle:0,x:0,y:0,firedAt:0,time:0.4};
+      poses.add(sprite(c=>drawEnemy(c,m,50,50,age,{x:1,y:0},false,age,false)));
+    }
+    assert.equal(poses.size,4,kind);
+  }
+});
+
+test('all journal discoveries and wards have an offline illustration',()=>{
+  const wards=Object.keys(elements).map(key=>key+'Ward');
+  for(const id of [...biomes.map(b=>b.name),...Object.keys({...loot,...monsters,...guardians}),...wards]) {
+    sprite(c=>assert.ok(symbol(c,id,50,50,32),id));
   }
 });

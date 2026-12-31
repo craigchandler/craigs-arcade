@@ -1,5 +1,5 @@
 import { equip, requirement, readSave, skill, masteryGoals, practiceItems, startingTime, packSize, pickupReach, maxHealth, campHealing, recovery, appraisal, packValue, tradeProgress } from './progress.mjs';
-import { biomes, sealQuests, dangerBands, monsters, upgrades, training, disciplines, loot, blessings, sealBonus, gemSectors, gemGrade } from './data.mjs';
+import { elements, biomes, sealQuests, dangerBands, monsters, upgrades, training, disciplines, loot, blessings, sealBonus, gemSectors, gemGrade } from './data.mjs';
 import { skies, suggestedSeed, contractFor, guardians, paths, feats, patterns, learn, specialise } from './atlas.mjs';
 import { paintCards, placard, briefing, fieldNotes, branches, gemSurvey } from './almanac.mjs';
 import { camp, dangerTier, region, distance } from './world.mjs';
@@ -65,7 +65,7 @@ function unlock() {
 function sound(type) {
   if (!audio || save.muted) return;
   const notes = { loot:[650,1320,0.12], dash:[350,64,0.15], hit:[165,46,0.24],
-    stun:[310,700,0.09], warn:[114,140,0.12], bank:[440,920,0.35] };
+    ward:[590,1450,0.22], stun:[310,700,0.09], warn:[114,140,0.12], bank:[440,920,0.35] };
   if (!notes[type]) return;
   const [from,to,duration] = notes[type];
   const osc = audio.createOscillator(), volume = audio.createGain(), start = audio.currentTime;
@@ -139,8 +139,12 @@ function shop() {
   html += '<div class="shop-note">' + (gear ? 'Gear stays active. Bank different seals to unlock higher ranks.' :
     (active ? '<b>' + active.name + '</b> equipped. ' : 'One ' + disciplines[tab].toLowerCase() + ' skill at a time. ') +
     'Swap freely. Bank ' + practiceItems + '+ treasures in a trip to train equipped skills. Sparks don’t count.') + '</div>';
-  for (const [id,def] of Object.entries(gear ? upgrades : training)) {
+  if (tab==='guard') html+='<h3>Elemental wards</h3><small>Block a matching hit before spending a shield. At ranks 2 and 3, perfect counters can recharge your ward. Blocks still count as hits.</small>';
+  const options = Object.entries(gear ? upgrades : training);
+  if(tab==='guard') options.sort((a,b)=>Number(!!b[1].element)-Number(!!a[1].element));
+  for (const [id,def] of options) {
     if (!gear && def.slot !== tab) continue;
+    if (id==='vest' && tab==='guard') html+='<h3>Field training</h3>';
     const level = save.levels[id], owned = save.owned.includes(id), selected = save.loadout[tab] === id;
     const cost = gear ? def.costs[level] : def.price;
     const need = requirement(save,id);
@@ -158,7 +162,7 @@ function shop() {
     const next = owned && masteryGoals[current.rank];
     const progress = next ? '<small class="practice">Training · ' + save.practice[id] + '/' + next + ' trips</small>' : '';
     html += '<div class="skill' + (selected ? ' selected' : '') + '">' +
-      '<div class="badge">' + icon(gear ? def.icon || id : itemIcons[id]) + '</div><div class="details">' +
+      '<div class="badge">' + icon(gear ? def.icon || id : def.element ? id : itemIcons[id]) + '</div><div class="details">' +
       def.name + status + '<small>' + effect + '</small>' + progress +
       (need ? '<small class="locked">' + icon('lock') + need + '</small>' : '') + '</div>' + control + '</div>';
   }
@@ -170,6 +174,7 @@ function loadoutDetails() {
   for (const id of Object.values(run.loadout)) {
     const def = run.skills[id];
     let progress = def.slot === 'trade' ? tradeProgress(run) : '';
+    if (def.element) progress = (run.ward.ready ? 'Ready' : 'Spent') + ' · Recharges left ' + run.ward.left;
     if (id === 'kit') progress = { empty:'Ready to store a berry', packed:'Berry packed', used:'Berry used' }[run.kit];
     if (id === 'snare') progress = (def.uses-run.traps) + ' snares left';
     if (id === 'gaiters') progress = (def.uses-run.refunds) + ' recharges left';
@@ -280,7 +285,12 @@ function show(name) {
   if (name === 'journal') {
     const known = new Set([...save.known, ...run.finds]);
     html = '<p>' + goal() + '</p><small>' + known.size + ' of ' + journalKeys.length + ' discoveries · Bank relics to record them.</small>';
-    for (const b of biomes) html += row(b.name,known.has(b.name) ? b.note + ' Home to the ' + monsters[b.native].name + '.' : 'Unexplored');
+    for (const b of biomes) {
+      const ward=Object.values(elements).find(e=>e.requires===b.name);
+      const note=b.note+' Home to the '+monsters[b.native].name+'.'+(ward?' Unlocks the '+ward.name+' ward.':'');
+      html += known.has(b.name) ? row(b.name,note,'<span class="portrait" data-art="'+b.name+'"></span>') :
+        row(b.name,'Unexplored');
+    }
     html+=fieldNotes(run,save,known,row);
     const haunted = {};
     for (const {relic} of sealQuests) {
@@ -293,7 +303,7 @@ function show(name) {
       const clue = { ...haunted,
         star:'Defeat the Astronomer in the Observatory',antler:'Defeat the Briar King',conch:'Defeat Tideclaw',
         plume:'Defeat Pyrelark',light:'Visit a distant waystone in fog',gold:'Counter a gold-crested foe',crown:'Walk through sparkling leaves', moon:'Cut vines with the machete', pearl:'Cross a broken span with rope' };
-      html += known.has(id) ? row(info.name,note) : row(info.relic ? 'Lost relic' : 'Unknown find',clue[id] || 'Keep exploring');
+      html += known.has(id) ? row(info.name,note,'<span class="portrait small" data-art="'+id+'"></span>') : row(info.relic ? 'Lost relic' : 'Unknown find',clue[id] || 'Keep exploring');
     }
   }
   if (name === 'map') {
@@ -595,6 +605,18 @@ function hud() {
     } else setText($('target'),'Return to camp');
   }
   $('zone').firstElementChild.hidden = run.active;
+  const badge=$('ward');
+  badge.hidden=!run.ward || !run.active;
+  if(run.ward) {
+    const {element,ready,left}=run.ward;
+    const status=element+ready+left;
+    if(badge.dataset.status!==status) {
+      badge.dataset.status=status;
+      badge.innerHTML=icon(element+'Ward')+'<span>'+elements[element].name+' · '+(ready?'Ready':left?'Counter':'Spent')+'</span>';
+      badge.classList.toggle('spent',!ready);
+      decorate(badge);
+    }
+  } else delete badge.dataset.status;
   setText($('count'),run.bag.length + '/' + capacity(run));
   setText($('worth'),run.active ? value(run) : save.bank);
   setText($('time'),clock(Math.ceil(Math.max(0,run.supplies))));
@@ -648,10 +670,11 @@ function frame(ms) {
         const text = e.text || (e.worth ? 'Small ' + info.name.toLowerCase() : info.name) + (info.value ? ' +' + (e.worth ?? info.value) : '');
         fx.push({...e,text,born:time});
       }
+      if (e.type==='ward') fx.push({...e,born:time,text:elements[e.element].name+' blocked'});
       if (['bonus','snap','stun'].includes(e.type)) fx.push({...e,born:time});
     }
     run.events.length = 0;
-    fx = fx.filter(f => time-f.born < (f.type === 'snap' ? 0.23 : 1.1));
+    fx = fx.filter(f => time-f.born < (f.type === 'snap' ? 0.46 : 1.1));
     hud();
     draw(run,time,track ? route : [],fx);
     if (run.outcome) finish();

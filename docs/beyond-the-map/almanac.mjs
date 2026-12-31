@@ -1,14 +1,13 @@
 import { portrait } from './illustration.mjs';
 import { campHealing, maxHealth } from './progress.mjs';
-import { feats, paths, fees, skies, guardians, buildings, books, studied } from './atlas.mjs';
-import { monsters, loot, campLoot, gemGrade, ringLabel } from './data.mjs';
-import { monster, treasure } from './sprites.mjs';
-import { monarch, landscape } from './art.mjs';
+import { attackElement, feats, paths, fees, skies, guardians, buildings, books, studied } from './atlas.mjs';
+import { elements, monsters, loot, campLoot, gemGrade, ringLabel } from './data.mjs';
+import { landscape } from './art.mjs';
 
 export function paintCards(root,r) {
   for (const el of root.querySelectorAll('[data-art]')) {
     const id=el.dataset.art;
-    el.replaceChildren(portrait(id) || (id==='sky'?landscape(r.weather):guardians[id]?monarch(id,1):monsters[id]?monster(id):treasure(id)));
+    el.replaceChildren(id==='sky' ? landscape(r.weather) : portrait(id));
   }
 }
 
@@ -87,12 +86,15 @@ export function fieldNotes(r,s,known,row) {
   html+='<h3>Guardians</h3><p>Steal a seal or fight for a trophy. Dash through when the armour turns gold. Each break restores your dash. Dodge the silver phase and counter during recovery.</p>';
   for (const [id,def] of Object.entries(guardians)) {
     if (id==='oracle' && !r.levels.summit) continue;
-    html+=row(def.name,def.note+'<br>Reward · '+loot[def.prize].name,'<span class="portrait" data-art="'+id+'"></span>');
+    const wards=[...new Set(def.cycle.map(attack=>attackElement(id,attack)).filter(Boolean))];
+    const types=wards.map(w=>elements[w].name).join(' · ');
+    html+=row(def.name,def.note+'<br>Wards · '+types+'<br>Reward · '+loot[def.prize].name,'<span class="portrait" data-art="'+id+'"></span>');
   }
   html+='<h3>Field research · '+studied(s)+' species studied</h3><p>Stun a species on three expeditions to study it. Gold crests signal double attacks. Perfect counters earn gold.</p>';
   for (const [id,m] of Object.entries(monsters)) {
     const n=Math.min(3,s.research[id]+Number(!r.settled && r.studied.has(id)));
-    html+=known.has(id)?row(m.name+' · '+n+'/3',m.note+(n===3?'<br>Wind-up · '+m.windup+'s · Reach · '+m.range+' m':''),
+    const ward=m.element?'<br>Guard · '+elements[m.element].name+' ward':'';
+    html+=known.has(id)?row(m.name+' · '+n+'/3',m.note+ward+(n===3?'<br>Wind-up · '+m.windup+'s · Reach · '+m.range+' m':''),
       '<span class="portrait small" data-art="'+id+'"></span>'):row('Unknown creature','Find it on a trail');
   }
   return html+'<h3>Finds</h3>';

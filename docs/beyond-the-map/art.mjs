@@ -1,7 +1,7 @@
-// Guardian sprites, the camp forecast and animated environmental details.
+// The camp forecast and animated environmental details.
 import { stamp, box, oval } from './sprites.mjs';
 import { randomSource, distance } from './world.mjs';
-import { paint, shadow } from './illustration.mjs';
+import { paint, shadow, glint } from './illustration.mjs';
 
 const ink='#15172e', ivory='#fff2ba', brass='#ffb93b';
 function stroke(c,x,y,u,v,w,colour) {
@@ -24,103 +24,6 @@ function jewel(c,x,y,tint) {
 }
 const sides=[-1,1];
 
-export function monarch(id,frame) {
-  const a=frame*Math.PI/4, breath=Math.round(2*Math.sin(a));
-  return stamp(86,78,c=>{
-    const y=48+breath;
-    if (id==='stag') {
-      for (const sign of sides) {
-        const x=43+sign*15;
-        for (let k=0;k<2;k++) {
-          const u=43+sign*(6+8*k),v=72-k*5;
-          stroke(c,u,y-1,u+2*sign,v,7,ink);
-          stroke(c,u,y-1,u+2*sign,v-4,4,'#93573b');
-          box(c,u+2*sign-2,v-6,5,2,brass);
-        }
-        for (const [dx,dy,u,v] of [[-6,-9,12,-21],[12,-21,18,-35],[5,-16,4,-33],[4,-28,9,-38],[15,-27,22,-28],[0,-14,-7,-24]]) {
-          for (const [w,col] of [[6,ink],[4,'#c77636'],[2,'#ffd675']])
-            stroke(c,x+sign*dx,y+dy,x+sign*u,y+v,w,col);
-          if (dy<-20) oval(c,x+sign*u,y+v,2,3,'#adff99');
-        }
-        facet(c,x,y+1,10,13,'#093948','#176a54','#449e51');
-        facet(c,x+sign*4,y-5,8,6,'#15513a','#58ac44','#a5d753');
-        facet(c,x-sign*2,y-11,6,4,'#76432f','#c67b39',ivory);
-      }
-      facet(c,43,y-4,13,13,'#744030','#c97732','#ffbd5a');
-      facet(c,43,y+4,8,10,'#483034','#7e4832','#bd713e');
-      for(const s of sides) {
-        stroke(c,43+s*11,y-4,43+s*4,y,4,ink);
-        box(c,41+s*7,y-2,4,2,'#ceff70');
-      }
-      facet(c,43,y+10,6,4,'#402639','#654038','#96563b');
-      jewel(c,43,y-10,'#71ff91');
-    } else if(id==='crab') {
-      for(const s of sides) {
-        const x=43+s*27;
-        for(let k=0;k<3;k++) {
-          const u=43+s*(29-4*k),v=51+k*7;
-          for (const [w,col] of [[6,ink],[3,'#58a6bf']]) {
-            stroke(c,43+s*12,v-5,u,v-2,w,col);
-            stroke(c,u,v-2,u+4*s,v+5+(k%2?breath:0),w,col);
-          }
-        }
-        stroke(c,43,y,x,33-breath,11,ink);
-        stroke(c,43,y,x,33-breath,7,'#ba4253');
-        facet(c,x,32-breath,11,11,'#8d3353','#d64141','#ff9858');
-        for (const d of sides) {
-          const u=x+d*(6+breath);
-          stroke(c,x+7*d,28-breath,u,15-breath,6,ink);
-          stroke(c,x+7*d,28-breath,u,15-breath,4,'#ffaf63');
-        }
-      }
-      facet(c,43,y,20,14,'#24476a','#348da8','#72e6cf');
-      for(const s of sides) {
-        facet(c,43+s*9,y-6,5,5,'#443551','#272039',brass);
-        stroke(c,43+s*8,y+7,43+s*3,y+4,3,ivory);
-      }
-      jewel(c,43,y-14,'#6dfbff');
-      for(let k=0;k<4;k++) oval(c,39+k*3,y+8,1,2,ivory);
-    } else if (id==='bird') {
-      for(const s of sides) {
-        for(let k=0;k<6;k++) {
-          const u=43+s*(39-k*4),v=20+k*8+breath*4;
-          stroke(c,43,y-9+k*2,u,v,9,ink);
-          stroke(c,43,y-9+k*2,u,v,7,'#a92846');
-          stroke(c,43,y-10+k*2,u,v-1,4,k%2?'#fa552c':'#ff9231');
-          stroke(c,u-5*s,v+1,u+2*s,v-4,3,ivory);
-        }
-        stroke(c,43,y-8,43+17*s,y-13,8,'#ffa930');
-        stroke(c,43,y-10,43+18*s,y-16,3,ivory);
-        stroke(c,43,y+2,43+s*9,y+21,5,'#ff6c36');
-        stroke(c,43+s*5,y+13,43+s*11,y+18,3,brass);
-        stroke(c,43,y-10,43+s*10,y-30,6,'#f39a36');
-      }
-      facet(c,43,y,11,14,'#64263b','#bb2f4b','#ff5b2e');
-      facet(c,43,y-12,12,9,'#b53042','#ff8429','#ffda4e');
-      for(const s of sides) stroke(c,43+s*10,y-13,43+s*4,y-10,3,ink);
-      jewel(c,43,y-6,brass);
-      jewel(c,43,y+6,'#fff58d');
-    } else {
-      const v=y-8;
-      for(let k=0;k<80;k++) {
-        const t=k*Math.PI/40;
-        box(c,42+Math.cos(t)*28,v+Math.sin(t)*28,2,2,k%5?brass:ivory);
-      }
-      for(let k=0;k<8;k++) {
-        const t=(k+frame/8)*Math.PI/4;
-        jewel(c,43+Math.cos(t)*28,v+Math.sin(t)*28,k%2?brass:'#7ff9ff');
-      }
-      facet(c,43,v,17,20,'#38204e','#69449e','#ac6ae0');
-      facet(c,43,v,14,9,'#2d244f','#493079','#392b5e');
-      facet(c,43,v,7,7,'#357cc4','#63dbff','#feffe8');
-      oval(c,43,v,2,5,ink);
-      for(const s of sides) stroke(c,43,v-13,43+s*9,v-18,3,brass);
-      jewel(c,43,v+15,'#fff4d4');
-    }
-  });
-}
-
-// A panorama for the forecast, using the same palette in the full briefing.
 export function landscape(weather) {
   const colours={
     clear:['#28629f','#65d9ef','#ffe6a1','#387793','#206562','#163c48'],
@@ -229,20 +132,31 @@ export function campDetails(c,x,y,t,r) {
   }
 }
 
+// Light through the trees, edge tint, airborne particles, drift, fall.
+const climates=[
+  ['#ffe271','#142944','#fff7a5',4,-11],
+  ['#97fff2','#103d52','#b3ffe1',6,-8],
+  ['#ff8b4d','#431831','#ffb343',12,-32],
+  ['#c4f4ff','#1a4975','#ffffff',-15,26],
+  ['#ffda68','#793317','#ffdd7d',23,9],
+  ['#ac86ff','#29104b','#c5fdff',-5,-12]
+];
+
 export function atmosphere(c,r,w,h,t,ox,oy) {
   const night=r.weather==='moon',fog=r.weather==='fog',rain=r.weather==='flood',sky=distance(r.player,r.summit)<7;
+  const [sunlight,dusk,dust,drift,fall]=climates[r.zone];
   const x=w/2,y=h*0.535;
   const shade=c.createRadialGradient(x,y,18,x,y,fog?145:Math.max(265,h*0.6));
   shade.addColorStop(0,'#ffd69306');
   shade.addColorStop(0.63,fog?'#bddde88f':night?'#58134565':sky?'#290e6d99':'#1324460a');
-  shade.addColorStop(1,fog?'#d2e7eff2':night?'#240d41c9':sky?'#17084dcc':'#14294448');
+  shade.addColorStop(1,fog?'#d2e7eff2':night?'#240d41c9':sky?'#17084dcc':dusk+'66');
   c.fillStyle=shade;c.fillRect(0,0,w,h);
   if(!night && !fog && !rain && !sky) {
-    // Irregular bands of warm light slope through the canopy.
+    // Shafts of light pass through the canopy.
     c.save();
     c.transform(1,0,0.57,1,-w*0.31+Math.sin(t*0.36)*11,0);
     const rays=c.createLinearGradient(0,h*0.08,0,h*0.68);
-    rays.addColorStop(0,'#fff3a53d');rays.addColorStop(1,'#ffd97600');
+    rays.addColorStop(0,sunlight+'41');rays.addColorStop(1,sunlight+'00');
     c.fillStyle=rays;
     for(const [left,width,a] of [[0,5,0.65],[9,44,1],[53,11,0.62],[70,4,1],[84,26,0.57],[134,6,0.45]]) {
       c.globalAlpha=a;
@@ -253,18 +167,20 @@ export function atmosphere(c,r,w,h,t,ox,oy) {
     }
     c.restore();
     const sun=c.createRadialGradient(0,h*0.14,0,0,h*0.14,w*0.64);
-    sun.addColorStop(0,'#ffe27171');sun.addColorStop(1,'#ffda5400');
+    sun.addColorStop(0,sunlight+'71');sun.addColorStop(1,sunlight+'00');
     c.fillStyle=sun;c.fillRect(0,0,w,h);
   }
-  for(let k=0;k<(rain?88:28);k++) {
-    const u=((k*93+Math.sin(k*47)*121+10000-ox*0.8+t*(rain?-49:4)+5*Math.sin(t+k))%w+w)%w;
-    const v=((k*139+10000-oy*0.86+t*(rain?166:-11))%h+h)%h;
+  for(let k=0;k<(rain?88:r.zone===3?52:28);k++) {
+    const u=((k*93+Math.sin(k*47)*121+10000-ox*0.8+t*(rain?-49:drift)+5*Math.sin(t+k))%w+w)%w;
+    const v=((k*139+10000-oy*0.86+t*(rain?166:fall*(1+k%4*0.14)))%h+h)%h;
     if(rain) {
       c.beginPath();c.moveTo(u,v);c.lineTo(u-2,v+7);c.strokeStyle='#b9e7ff99';c.lineWidth=0.7;c.stroke();
     } else {
       c.globalAlpha=0.44+Math.sin(t*2+k)*0.4;
-      const tint=night?'#ff9561':sky?'#d5bcff':'#fff7a5';
-      shadow(c,u,v,1.1,1.1,tint);
+      const tint=night?'#ff9561':sky?'#d5bcff':dust;
+      if(r.zone===1 || r.zone===5) shadow(c,u,v,3,3,tint+'44');
+      if((r.zone===3 || r.zone===5) && k%4===0) glint(c,u,v,2.6,tint);
+      else shadow(c,u,v,r.zone===4?2.2:1.1,r.zone===2?2:1.1,tint);
     }
   }
   c.globalAlpha=1;

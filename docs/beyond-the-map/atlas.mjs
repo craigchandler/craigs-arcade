@@ -1,4 +1,4 @@
-import {sealQuests,loot} from './data.mjs';
+import {sealQuests,loot,monsters,hazards} from './data.mjs';
 
 export const skies = {
   clear: {name:'Clear skies', note:'Open trails and ordinary patrols. Look for the turquoise waystone.'},
@@ -13,21 +13,28 @@ export const skyFor = seed => Object.keys(skies)[seed % Object.keys(skies).lengt
 export const guardians = {
   stag: { name:'Briar King', colour:'#ace979', prize:'antler', hearts:2, cycle:['rush','roots','rush'],
     note:'Sidestep the charge, then dodge roots that sprout where you stood.' },
-  crab: { name:'Tideclaw', colour:'#82faff', prize:'conch', hearts:2, cycle:['twin','fan','twin'],
+  crab: { element:'frost', name:'Tideclaw', colour:'#82faff', prize:'conch', hearts:2, cycle:['twin','fan','twin'],
     note:'Wait for the gap between two rolling waves. Stay between the jets.' },
-  bird: { name:'Pyrelark', colour:'#ffab55', prize:'plume', hearts:3, cycle:['rain','rush','fan'],
+  bird: { element:'fire', name:'Pyrelark', colour:'#ffab55', prize:'plume', hearts:3, cycle:['rain','rush','fan'],
     note:'Leave the three fire marks before the dive. Dash across the fan of sparks.' },
-  oracle: { name:'The Astronomer', colour:'#f4bbff', prize:'star', hearts:3, cycle:['orbit','roots','twin','rain'],
+  oracle: { element:'storm', name:'The Astronomer', colour:'#f4bbff', prize:'star', hearts:3, cycle:['orbit','roots','twin','rain'],
     note:'Look for gaps in the starburst. Its next strike changes after each opening.' }
 };
 export const patterns = {
   rush:{name:'Charge', time:1.1, range:5.8},
-  roots:{name:'Roots', time:1.05, radius:1.5, duration:2.1},
-  fan:{name:'Volley', time:1.08, rays:[-0.92,-0.46,0,0.46,0.92]},
-  twin:{name:'Double wave', time:1.14, range:6.1, waveSpeed:4.4},
-  rain:{name:'Firefall', time:1.15, radius:1.25, duration:1.2},
-  orbit:{name:'Starburst', time:1.22, rays:Array.from({length:10},(_,i) => i*Math.PI/5)}
+  roots:{element:'venom', name:'Roots', time:1.05, radius:1.5, duration:2.1},
+  fan:{name:'Volley', range:8, time:1.08, rays:[-0.92,-0.46,0,0.46,0.92]},
+  twin:{element:'frost', name:'Double wave', time:1.14, range:6.1, waveSpeed:4.4},
+  rain:{element:'fire', name:'Firefall', time:1.15, radius:1.25, duration:1.2},
+  orbit:{element:'storm', range:8, name:'Starburst', time:1.22, rays:Array.from({length:10},(_,i) => i*Math.PI/5)}
 };
+
+// Lingering fields retain the attack that created them even if the
+// guardian has since changed its attack or been interrupted.
+export function attackElement(source,attack) {
+  return patterns[attack]?.element ?? guardians[source]?.element ??
+    monsters[source]?.element ?? hazards[source]?.element;
+}
 
 export const books = [
   {name:'Lost regalia', keys:['crown','moon','pearl'], building:'Vault', effect:'Rescue keeps at least 45% unless you play High stakes.'},

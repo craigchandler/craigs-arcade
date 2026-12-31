@@ -84,7 +84,7 @@ function beast(c,m,x,y,t,resting,dir) {
   return height+rise;
 }
 
-export function drawEnemy(c,m,x,y,t,fallback,player,ending) {
+export function drawEnemy(c,m,x,y,t,player,ending,clock,reduced) {
   const resting=['rest','stunned','trapped'].includes(m.state);
   const aim=m.state==='aim', charge=m.state==='charge';
   const dir=aim||charge||resting ? m.angle : m.kind==='boar' ?
@@ -94,15 +94,18 @@ export function drawEnemy(c,m,x,y,t,fallback,player,ending) {
   if(m.kind==='boar'||m.kind==='jackal') {
     height=beast(c,m,x,y,t,resting,dir);
   } else {
-    const lift=charge?6*Math.sin(Math.PI*clamp(m.time*monsterStats(m).charge/monsterStats(m).range))
-      :resting?0:aim?2*Math.sin(t*32):Math.sin(t*5)*1.4;
-    const size=resting?23:aim?38:32;
-    if(charge) streaks(c,x,y-10,Math.cos(dir),Math.sin(dir),'#ffcc9ca1');
-    if(!symbol(c,m.kind,x,y-size*0.44+1-lift,size,Math.cos(dir)<0)) {
-      c.imageSmoothingEnabled=false;
-      c.drawImage(fallback,x-size/2,y-size-lift+3,size,size);
-      c.imageSmoothingEnabled=true;
-    }
+    const age=clock-m.firedAt;
+    const striking=charge || (m.state==='rest' && age<0.3);
+    const animated=!['slime','bud','idol'].includes(m.kind);
+    const pose=!animated?0:aim?1:striking?2:resting?3:0;
+    const power=aim?clamp(1-m.time/monsterStats(m).windup):0;
+    const lift=reduced?0:charge?5:aim?power*2:resting?0:Math.sin(t*4)*1.5;
+    const size=striking?48:resting?31:36+power*7;
+    if(charge && !reduced) streaks(c,x,y-10,Math.cos(dir),Math.sin(dir),m.kind==='shade'?'#fff574':'#ffcc9ca1');
+    const thrust=reduced?0:striking&&!charge?5*Math.sin(age/0.3*Math.PI):-power*2;
+    const right=m.kind==='gecko'||m.kind==='mantis';
+    const flip=right?Math.cos(dir)<0:Math.cos(dir)>0;
+    symbol(c,m.kind,x+Math.cos(dir)*thrust,y-size*0.42+2-lift+Math.sin(dir)*thrust,size,flip,pose);
     height=size+lift;
   }
   if(ending) return;
@@ -120,7 +123,7 @@ export function drawEnemy(c,m,x,y,t,fallback,player,ending) {
   } else if(m.state==='trapped') {
     shadow(c,x,y-5,14,4,'#894e20');
     shadow(c,x,y-6,14,1,'#ffce84');
-  } else if(resting) {
+  } else if(resting && (m.state!=='rest' || clock-m.firedAt>=0.3)) {
     for(let i=0;i<3;i++) {
       const a=t*5+tau*i/3;
       glint(c,x+Math.cos(a)*11,top+Math.sin(a)*4,3,'#fff49e');
@@ -151,7 +154,7 @@ function collapse(c,x,y,age,tired,flip,reduced) {
   }
 }
 
-export function drawScout(c,p,x,y,t,low,ending,reduced) {
+export function drawScout(c,p,x,y,t,low,ending,reduced,warded) {
   const flip=p.dx<0;
   if(ending) {
     collapse(c,x,y,ending.age,ending.exhausted,flip,reduced);
@@ -160,7 +163,7 @@ export function drawScout(c,p,x,y,t,low,ending,reduced) {
   const side=Math.abs(p.dx)>0.6, back=p.dy<0;
   const row=side?8:back?0:4;
   let frame=row, sheet='scout', rise=0, width=50, mirror=flip;
-  const hurt=p.immune>1.55;
+  const hurt=!warded && p.immune>1.55;
   if(p.dash) {
     const f=clamp(1-p.dash/0.23);
     if(!reduced) {
