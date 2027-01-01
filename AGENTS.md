@@ -32,7 +32,7 @@ node add-game.mjs /path/to/game.html "Orbit Run" "Arcade" 1 /path/to/cover.webp
 ```
 
 4. Use the actual player count and a short genre. Keep the existing game order unless asked to change it. Omit `assets` for a self-contained game. The worker already loads the game directory and optional cover. List all additional runtime files, including sounds, fonts and sprites, relative to the game folder. Match filename case exactly.
-5. Review the imported HTML. The helper copies it as supplied. Add the return link, icon and manifest yourself. For updates, edit the existing game in place, preserve its public path, refresh its asset list and check that existing saves still load.
+5. Review the imported HTML. The helper inserts the launcher's `arcade-https` script in the published copy. For a manual import, copy that script after the character encoding declaration, before other scripts. Add the return link, icon and manifest yourself. For updates, edit the existing game in place, preserve its public path, refresh its asset list and check that existing saves still load.
 6. Add a row to the game table in `README.md` and keep the About panel and page description in `docs/index.html` accurate.
 
 ## Match the arcade

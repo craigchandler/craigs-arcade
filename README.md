@@ -17,6 +17,8 @@ A little collection of mobile browser games I made for my kids and me. AI genera
 
 Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Beyond the Map saves upgrades and discoveries between expeditions. Block Bloom remembers your best score. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
 
+The arcade and all game pages redirect old HTTP links on play.craigchandler.xyz to HTTPS, including bookmarks and Pool invitations. Browsers store saves and favourites separately for HTTP and HTTPS. The redirect leaves existing browser data untouched.
+
 ## Online Pool
 
 Choose the table and rules, then open **Menu → Create game**. Wait for **Room ready**. Send the link or eight-character code to a friend. They can open the link and tap **Join**, or type the complete code under **Menu** to join automatically. Keep both tabs open. The connection panel shows progress and any retries. If joining fails, choose **Try again** or **Back to menu** to check the code. Once the rack has synced, both players see their seat number and can tap **View table**. P1 breaks, resolves shots and starts rematches. If the connection drops, P2 retries automatically. Reloading P1 ends the room.
@@ -123,7 +125,7 @@ node add-game.mjs --check
 node --test
 ```
 
-The importer copies the supplied files to `docs/orbit/` and adds an entry to [games.json](docs/games.json). It preserves the HTML. Add a **Back to arcade** link in the game menu. For a game with separate assets, see the manual steps in the agent guide. To display a player range, use the maximum for `players` and add `minPlayers` to the catalogue entry.
+The importer adds the HTTPS redirect to the published HTML and copies the game files to `docs/orbit/` and adds an entry to [games.json](docs/games.json). It preserves the HTML. Add a **Back to arcade** link in the game menu. For a game with separate assets, see the manual steps in the agent guide. To display a player range, use the maximum for `players` and add `minPlayers` to the catalogue entry.
 
 ## GitHub Pages
 

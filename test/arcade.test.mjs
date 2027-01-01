@@ -28,6 +28,31 @@ test('Pages source, application manifest and catalogue are intact', () => {
   }
 });
 
+const httpsScript = /<script id="arcade-https">([\s\S]*?)<\/script>/;
+
+test('HTTP upgrades on every public page preserve direct links without redirecting local development', () => {
+  const host = read('CNAME').toString().trim();
+  for (const folder of ['', ...games.map(game => game.id + '/')]) {
+    const page = read(folder+'index.html').toString();
+    const redirect = page.match(httpsScript);
+    assert.ok(redirect && page.indexOf('<script') === redirect.index, folder);
+    function navigate(href) {
+      const location = new URL(href);
+      const navigations = [];
+      location.replace = url => navigations.push(url);
+      runInNewContext(redirect[1], {location});
+      return navigations;
+    }
+    for (const suffix of ['', 'index.html?v=4#room=ABCD2345', '#favourites']) {
+      const path = '/' + folder + suffix;
+      assert.deepEqual(navigate('http://'+host+path), ['https://'+host+path]);
+      assert.deepEqual(navigate('https://'+host+path), []);
+      assert.deepEqual(navigate('http://127.0.0.1:8080'+path), []);
+      assert.deepEqual(navigate('http://localhost:8080/craigs-arcade'+path), []);
+    }
+  }
+});
+
 test('importer copies a game and cover, rejects duplicates and detects missing assets', t => {
   const dir = mkdtempSync(join(tmpdir(), 'arcade-'));
   t.after(() => rmSync(dir, {recursive:true, force:true}));
@@ -47,7 +72,10 @@ test('importer copies a game and cover, rejects duplicates and detects missing a
   const data = JSON.parse(snapshot);
   assert.equal(data.length, 2);
   assert.equal(data[1].id, 'orbit-run');
-  assert.equal(readFileSync(join(docs, 'orbit-run', 'index.html'), 'utf8'), demo);
+  const published = readFileSync(join(docs, 'orbit-run', 'index.html'), 'utf8');
+  assert.ok(published.includes(read('index.html').toString().match(httpsScript)[0]));
+  assert.equal(published.replace(httpsScript,''),demo);
+  assert.equal(readFileSync(join(dir,'input.html'),'utf8'),demo);
   assert.deepEqual(readFileSync(join(docs, 'orbit-run', 'cover.png')), read('assets/icon-192.png'));
   assert.notEqual(run(dir, ...args).status, 0);
   assert.equal(readFileSync(list, 'utf8'), snapshot);

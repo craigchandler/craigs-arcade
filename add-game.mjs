@@ -41,6 +41,16 @@ function validate() {
   console.log('Checked ' + games.length + ' games and all listed files.');
 }
 
+// Mirror the early redirect on the launcher. Keep the source file untouched.
+function withHttps(html) {
+  const redirect = `<script id="arcade-https">if (location.origin === 'http://play.craigchandler.xyz') location.replace(location.href.replace(/^http:/, 'https:'));</script>`;
+  if (html.includes(redirect)) return html;
+  const start = /<head\b[^>]*>/i.exec(html) || /<html\b[^>]*>/i.exec(html) || /<!doctype html[^>]*>/i.exec(html);
+  check(start, 'Expected a game with an HTML document start.');
+  const at = start.index + start[0].length;
+  return html.slice(0, at) + redirect + html.slice(at);
+}
+
 function add() {
   check(source && /\.html?$/i.test(source) && title?.trim() && category?.trim() &&
     /^[1-9][0-9]*$/.test(count) && process.argv.length <= 7,
@@ -61,7 +71,7 @@ function add() {
   const temporary = file + '.' + process.pid + '.tmp';
   mkdirSync(folder);
   try {
-    writeFileSync(join(folder, 'index.html'), html, {flag:'wx'});
+    writeFileSync(join(folder, 'index.html'), withHttps(html), {flag:'wx'});
     if (artwork) copyFileSync(artwork, join(folder, game.cover));
     games.push(game);
     validate();
