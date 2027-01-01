@@ -5,7 +5,7 @@
     "players": 2,
     "category": "Sports",
     "cover": "cover.webp",
-    "assets": ["audio/ball.wav", "audio/cue.wav", "audio/cushion.wav", "audio/pocket.wav"]
+    "assets": ["peerjs.min.js", "rooms.js", "audio/ball.wav", "audio/cue.wav", "audio/cushion.wav", "audio/pocket.wav"]
   },
   {
     "id": "railshift",

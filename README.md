@@ -6,7 +6,7 @@ A little collection of mobile browser games I made for my kids and me. AI genera
 
 | Game | Players | How to play |
 | --- | --- | --- |
-| [Pool](https://play.craigchandler.xyz/pool/) | 2 | Take turns on one device and finish with the black ball. |
+| [Pool](https://play.craigchandler.xyz/pool/) | 2 | Play on one device or invite a friend online. Finish with the black ball. |
 | [Railshift](https://play.craigchandler.xyz/railshift/) | 1 | Clear the red engine’s path through 40 South Australian rail yards. |
 | [Southbound](https://play.craigchandler.xyz/southbound/) | 1 | Dispatch trucks, balance cash and deliver orders across 20 freight jobs. |
 | [Turbo Tide](https://play.craigchandler.xyz/turbo-tide/) | 1 | Steer a jet ski past rocks, jump ramps and collect six bolts for a turbo boost. |
@@ -15,6 +15,12 @@ A little collection of mobile browser games I made for my kids and me. AI genera
 | [Beyond the Map](https://play.craigchandler.xyz/beyond-the-map/) | 1 | Explore six shifting biomes, dash past monsters and bring lost seals back to camp before supplies run out. |
 
 Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Beyond the Map saves upgrades and discoveries between expeditions. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
+
+## Online Pool
+
+Choose the table and rules, then open **Menu → Create game**. Send the link or eight-character code to a friend. They can open the link and tap **Join**, or enter the code under **Menu**. Both players should keep their tabs open. The host resolves shots and starts rematches. A dropped guest connection retries automatically while both pages remain open. Reloading ends the session.
+
+Online play uses PeerJS 1.5.5 with its public signalling and default ICE services. WebRTC can expose network addresses to the other player. Only play with people you trust. If a network blocks the connection, choose **Leave game** to resume local play.
 
 ## Run locally
 
