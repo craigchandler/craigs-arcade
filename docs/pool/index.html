@@ -413,7 +413,7 @@
       <span class="dot" id="p2Dot" aria-hidden="true"></span>
       <div class="player-info"><span class="player-name" id="p2Name">P2</span><span id="p2Target" class="player-target">Open</span><span id="p2Count" class="player-left"></span></div>
     </div>
-    <span id="ruleBadge" style="color:#60a5fa;font-size:12px;padding:0 4px;">WPA</span>
+    <span id="ruleBadge" style="color:#60a5fa;font-size:12px;padding:0 4px;">House</span>
   </div>
 
   <div class="right-controls">
@@ -467,6 +467,7 @@
     <h3>Ruleset</h3>
     <div class="row" style="margin-top:6px;">
       <select id="ruleSelect" style="width:100%;">
+        <option value="house" selected>House (break pots count)</option>
         <option value="wpa">WPA (World Standard)</option>
         <option value="wepf">WEPF (UK rules)</option>
         <option value="bca">BCA / CSI</option>
@@ -702,7 +703,7 @@
   // Game state
   let balls = [];
   let state = 'aim'; // 'aim', 'moving', 'ballInHand', 'gameover'
-  let ruleset = 'wpa'; // wpa, wepf, bca, first8
+  let ruleset = 'house'; // house, wpa, wepf, bca, first8
   let first8Modifier = false;
   let aimMode = 'contact'; // off, short, contact, ghost
   let feltColor = 'green';
@@ -971,7 +972,7 @@
         : 'Unassigned';
     }
 
-    const rNames = { wpa: 'WPA', wepf: 'WEPF', bca: 'BCA', first8: '8-1st' };
+    const rNames = { house: 'House', wpa: 'WPA', wepf: 'WEPF', bca: 'BCA', first8: '8-1st' };
     document.getElementById('ruleBadge').textContent = rNames[ruleset] + (first8Modifier && ruleset !== 'first8' ? ' +8' : '');
 
     const network = document.getElementById('networkState');
@@ -994,7 +995,7 @@
         : !rooms.allowed(currentPlayer) && state !== 'moving' ? 'Waiting for P' + currentPlayer + ' to shoot'
         : state === 'moving' ? 'Balls in motion…'
         : state === 'gameover' ? 'Game over'
-        : isBreak ? 'Break shot · groups decided after break'
+        : isBreak ? (ruleset === 'house' ? 'Break · First legal pot sets your group' : 'Break · Table stays open')
         : !groups[currentPlayer] ? 'First legal pot decides your group'
         : 'Pull back from cue ball to aim and shoot';
     }
@@ -1394,8 +1395,8 @@
 
     // 8-ball potted
     if (eightPotted) {
-      if (isBreak && ruleset === 'wpa' && !scratched) {
-        // Re-spot 8 ball on break in WPA
+      if (isBreak && (ruleset === 'wpa' || ruleset === 'house') && !scratched) {
+        // Re-spot the 8-ball on the break in WPA and House games.
         const b8 = balls.find(b => b.id === 8);
         b8.potted = false;
         b8.x = TABLE_W * 0.75; b8.y = TABLE_H / 2;
@@ -1438,9 +1439,9 @@
       foulMsg = 'Foul: No rail contact after hitting ball.';
     }
 
-    // Assign groups after a legal post-break pot. The break leaves the table open.
+    // House counts the break. If both groups drop, use the first object ball potted.
     let groupAssigned = false;
-    if (!groups[1] && !foulMsg && !isBreak && objPotted.length > 0) {
+    if (!groups[1] && !foulMsg && (!isBreak || ruleset === 'house') && objPotted.length > 0) {
       const firstPot = objPotted[0];
       const assigned = firstPot <= 7 ? 'solid' : 'stripe';
       groups[currentPlayer] = assigned;

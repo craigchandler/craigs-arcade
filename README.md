@@ -21,6 +21,8 @@ The arcade and all game pages redirect old HTTP links on play.craigchandler.xyz 
 
 ## Online Pool
 
+The default **House** rules apply online and on one device. The first red or yellow (solid or stripe) potted on a legal break sets both players’ groups, even if both colours drop. A foul or a break without a group ball leaves the table open. Choose **WPA** to keep the table open after every break.
+
 Choose the table and rules, then open **Menu → Create game**. Wait for **Room ready**. Send the link or eight-character code to a friend. They can open the link and tap **Join**, or type the complete code under **Menu** to join automatically. Keep both tabs open. The connection panel shows progress and any retries. If joining fails, choose **Try again** or **Back to menu** to check the code. Once the rack has synced, both players see their seat number and can tap **View table**. P1 breaks, resolves shots and starts rematches. If the connection drops, P2 retries automatically. Reloading P1 ends the room.
 
 Pool uses PeerJS 1.5.5 for introductions and tries direct WebRTC first. Only share invitations with people you trust. A direct connection may expose network addresses to the other player.

@@ -7,7 +7,7 @@ const html = readFileSync(new URL('../docs/pool/index.html', import.meta.url), '
 const game = html.match(/<script>([\s\S]*?)<\/script>/)[1];
 
 // Run the game's actual solver, with audio, drawing and networking disabled.
-function table() {
+function table(seat=2, send=() => {}) {
   const noop = () => {};
   const elements = {};
   const env = {
@@ -20,12 +20,24 @@ function table() {
       querySelectorAll: () => [], addEventListener: noop
     },
     addEventListener: noop, performance, setTimeout: noop, clearTimeout: noop,
-    poolRooms: () => ({seat:2, allowed:() => true, send:noop})
+    poolRooms: () => ({seat, connected:true, allowed:() => true, send, synced:noop})
   };
   env.window = env;
   runInNewContext(game.replace('  loop();', `
     audioEnabled = false;
-    window.physics = {applyRailImpulse, collideBalls, play(preset, angle, draw) {
+    window.physics = {applyRailImpulse, collideBalls, receiveAction, createRack,
+    selectRules(value) { ruleset = value; createRack(); },
+    // Set up a known shot result and let the game settle, score and sync it.
+    finishShot(ids, first=1) {
+      executeShot(0, 0.1, true);
+      stopMotion(getCue());
+      firstContactId = first;
+      railHitAfterContact = true;
+      pottedThisShot = ids;
+      for (const b of balls) if (ids.includes(b.id)) b.potted = true;
+      stepPhysics();
+    },
+    play(preset, angle, draw) {
       setTableGeometry(preset);
       createRack();
       balls.length = 1;
@@ -41,7 +53,7 @@ function table() {
       return {lengths:distance/TABLE_W, stopped:state !== 'moving' && !cue.potted};
     }};
   `), env);
-  return env.physics;
+  return {...env.physics, text:id => elements[id].textContent};
 }
 
 const ball = (vx, vy=0, rollX=0, rollY=0, sideSpin=0) =>
@@ -94,5 +106,64 @@ test('a half-power centre shot stops in roughly three to four table lengths', ()
   for (const preset of ['pub6', 'pub7', 'pro9']) {
     const {lengths, stopped} = play(preset, 0, 0);
     assert.ok(stopped && lengths > 2.6 && lengths < 4, preset);
+  }
+});
+
+test('House assigns both groups on a legal break and sends the remaining counts to P2', () => {
+  const guest = table(2);
+  const host = table(1, msg => guest.receiveAction(structuredClone(msg)));
+  host.finishShot([13, 2, 9]);
+  for (const {text} of [host, guest]) {
+    assert.equal(text('p1Target'), 'Yellows');
+    assert.equal(text('p1Count'), '5 left');
+    assert.equal(text('p2Target'), 'Reds');
+    assert.equal(text('p2Count'), '6 left');
+    assert.match(text('p1Name'), /Turn/);
+    assert.equal(text('turnLabel'), 'Player 1 · Pot Yellows');
+  }
+  host.finishShot([3], 9);
+  assert.equal(guest.text('p2Target'), 'Reds');
+  assert.equal(guest.text('p2Count'), '5 left');
+  assert.equal(guest.text('p2Name'), 'You · Turn');
+});
+
+test('a new rack, a dry break and a scratch leave both groups open', () => {
+  const game = table(0);
+  game.finishShot([1]);
+  assert.equal(game.text('p1Target'), 'Reds');
+  assert.equal(game.text('p1Count'), '6 left');
+  for (const pots of [[], [4, 0]]) {
+    game.createRack();
+    assert.equal(game.text('p1Target'), 'Open');
+    game.finishShot(pots);
+    assert.equal(game.text('p1Count'), 'Unassigned');
+    assert.equal(game.text('p2Count'), 'Unassigned');
+    assert.match(game.text('p2Name'), /Turn/);
+  }
+});
+
+test('House re-spots the black on the break and only counts group balls', () => {
+  let snapshot;
+  const game = table(1, msg => { snapshot = msg; });
+  game.finishShot([8]);
+  assert.equal(snapshot.balls.find(b => b.id === 8).potted, false);
+  assert.equal(game.text('p1Target'), 'Open');
+  game.createRack();
+  game.finishShot([8, 3]);
+  assert.equal(game.text('p1Target'), 'Reds');
+  assert.equal(game.text('p1Count'), '6 left');
+  assert.equal(game.text('p2Count'), '7 left');
+});
+
+test('open-table modes wait for a legal pot after the break', () => {
+  const game = table(0);
+  for (const rules of ['wpa', 'bca', 'wepf', 'first8']) {
+    game.selectRules(rules);
+    const first = rules === 'first8' ? 8 : 1;
+    game.finishShot([9], first);
+    assert.equal(game.text('p1Target'), 'Open', rules);
+    game.finishShot([1], first);
+    assert.equal(game.text('p1Target'), 'Reds', rules);
+    assert.equal(game.text('p2Count'), '6 left', rules);
   }
 });
