@@ -10,7 +10,7 @@
 *{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:#100e32;color:white;font:700 16px system-ui;display:grid;place-items:center;min-height:100dvh;padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
 body:before{content:"";position:fixed;inset:0;background:url(night.webp) center/cover;image-rendering:pixelated;z-index:-1}
-main{width:min(94vw,56dvh,480px);display:grid;gap:min(2.3dvh,22px);container-type:inline-size}
+main{position:relative;width:min(94vw,56dvh,480px);display:grid;gap:min(2.3dvh,22px);container-type:inline-size}
 header,section{display:flex;align-items:center;justify-content:space-between}
 h1{margin:0;font:1000 8.4cqw/.95 system-ui;letter-spacing:-.06em;text-shadow:0 .08em #6850bb,0 .15em #201540;transform:skew(-6deg)}
 em{color:#57f8d1;font-style:normal}
@@ -29,8 +29,13 @@ i{display:block;background:#2b2750;border-radius:1.25cqw;box-shadow:inset 0 2px 
 [data-c="4"]{--c:#b07aff;--s:#653bc5}
 [data-c="5"]{--c:#4abaff;--s:#295ad3}
 i[data-c]:not([data-c="0"]){background:linear-gradient(145deg,#ffffff30,transparent 54%),var(--c);box-shadow:inset 0 .85cqw #ffffff55,inset 0 -1.55cqw var(--s),inset .65cqw 0 #ffffff28,inset -.65cqw 0 #0001,0 2px #100e30}
-i.preview{opacity:.58}
+i.preview,#ghost i{opacity:.85;outline:2px solid white;outline-offset:-2px}
 i.line{filter:brightness(1.55)}
+#ghost:not([hidden]){position:absolute;top:0;left:0;z-index:1;pointer-events:none;display:grid;grid-auto-columns:var(--cell);grid-auto-rows:var(--cell);gap:.75cqw}
+#ghost.blocked i{background:#ff415c42;box-shadow:none;outline:3px solid #ff7186}
+#ghost.blocked i:after{content:"×";display:grid;place-items:center;height:100%;color:white;text-shadow:0 1px 3px #700;font-size:6cqw}
+body:has(.dragging){overflow:clip}
+footer.dragging .selected span{opacity:.2}
 footer{display:flex;padding:1.5cqw;height:31cqw;touch-action:none}
 footer button{padding:0;min-width:0;width:33.333%;background:none;box-shadow:none;border:1px solid transparent;cursor:grab;touch-action:none}
 footer button.selected{background:#52457f66;border-color:#9987ed}
@@ -53,6 +58,7 @@ aside{position:fixed;left:61%;width:34vw;top:6%;height:88%;display:flex;flex-dir
 </style>
 <main>
 <div id="board" aria-label="8 by 8 board"></div>
+<div id="ghost" aria-hidden="true" hidden></div>
 <aside>
 <header><button id="help" aria-label="How to play">?</button><h1>BLOCK <em>BLOOM</em></h1><button id="pause" aria-label="Pause">❚❚</button></header>
 <section><div><small>SCORE</small><output id="points">0</output></div><div><small>♛ BEST</small><output id="record">0</output></div></section>
@@ -63,7 +69,7 @@ aside{position:fixed;left:61%;width:34vw;top:6%;height:88%;display:flex;flex-dir
 <dialog><h2></h2><p></p><button id="resume">Resume</button><button id="restart">New game</button><a href="../">Back to arcade</a></dialog>
 <script>
 const $=s=>document.querySelector(s)
-const board=$('#board'), tray=$('footer'), menu=$('dialog')
+const board=$('#board'), tray=$('footer'), menu=$('dialog'), ghost=$('#ghost')
 const tiles=Array.from({length:64},()=>board.appendChild(document.createElement('i')))
 const key='block-bloom:v1:best'
 let best=0
@@ -82,7 +88,7 @@ function deal(){
  return Array.from({length:3},()=>piece(shapes[roll(shapes.length)],1+roll(5),roll(4)))
 }
 function start(){
- grid=['00000000','00000000','00000000','44000000','44000002','51100022','55000333','55000333'].join('').split('').map(Number)
+ grid=Array(64).fill(0)
  hand=[piece('111',2),piece('01/01/11',3),piece('111/010',4)]
  score=0;over=false;selected=drag=null
  render()
@@ -106,8 +112,9 @@ function paint(ids){
  if(ids)ids.forEach(i=>next[i]=hand[selected].c)
  const glow=ids?lines(next).clear:new Set()
  tiles.forEach((el,i)=>{
-  el.dataset.c=next[i]
-  el.className=glow.has(i)?'line':ids?.includes(i)?'preview':''
+  if(+el.dataset.c!==next[i])el.dataset.c=next[i]
+  el.classList.toggle('preview',!!ids?.includes(i))
+  el.classList.toggle('line',glow.has(i))
  })
 }
 function render(){
@@ -125,11 +132,15 @@ function render(){
    b.style.gridArea=(y+1)+' / '+(x+1);b.dataset.c=p.c
   }
   btn.onpointerdown=e=>{
-   if(e.button||drag)return
+   if(e.button||drag||!e.isPrimary)return
    select(i)
-   drag={x:e.clientX,y:e.clientY,id:e.pointerId}
+   drag={x:e.clientX,y:e.clientY,id:e.pointerId,layout:measureBoard(),origin:ghost.parentElement.getBoundingClientRect()}
+   ghost.replaceChildren(...Array.from(shape.children,b=>b.cloneNode()))
+   ghost.style.setProperty('--cell',drag.layout.cell+'px')
    btn.setPointerCapture(e.pointerId)
+   if(e.pointerType==='touch')previewDrag(e)
   }
+  btn.onlostpointercapture=e=>{if(drag?.id===e.pointerId)cancelDrag()}
   btn.onclick=e=>{if(!e.detail)select(i)}
  })
  select(null)
@@ -156,43 +167,72 @@ function place(ids){
  over=!hand.some(p=>p&&tiles.some((_,i)=>fit(p,i%8,i>>3)))
  if(over)show('Game over','No pieces fit. You scored '+score+' points.')
 }
-function target(e,lift=false){
+function measureBoard(){
+ const bounds=board.getBoundingClientRect()
+ const style=getComputedStyle(board)
+ const inset=board.clientLeft+parseFloat(style.paddingLeft)
+ const gap=parseFloat(style.columnGap)
+ const cell=(bounds.width-2*inset-7*gap)/8
+ return {bounds,cell,step:cell+gap,left:bounds.left+inset,top:bounds.top+inset}
+}
+function target(e,gesture){
  const p=hand[selected]
- if(!p)return
- const a=tiles[0].getBoundingClientRect(),step=tiles[1].getBoundingClientRect().left-a.left
- const x=(e.clientX-a.left-a.width/2)/step
- const y=(e.clientY-a.top-a.height/2)/step-(lift&&e.pointerType==='touch'?1.4:0)
- if(x<-.5||x>7.5||y<-.5||y>7.5)return
- const clamp=(v,n)=>Math.min(8-n,Math.max(0,Math.round(v-(n-1)/2)))
- return fit(p,clamp(x,p.w),clamp(y,p.h))
+ const {bounds,cell,step,left,top}=gesture?.layout??measureBoard()
+ const touch=gesture&&e.pointerType==='touch'
+ const width=cell+(p.w-1)*step, height=cell+(p.h-1)*step
+ // Keep the whole piece above the fingertip, even for a five-square column.
+ // Leave the bottom row reachable on short landscape screens.
+ const bottom=top+7*step+cell
+ const clearance=Math.min(Math.max(30,.8*step),Math.max(0,innerHeight-bottom-8))
+ const x=e.clientX-width/2
+ const y=e.clientY-(touch?height+clearance:height/2)
+ const below=touch?y+height>bottom+step/2:e.clientY>bounds.bottom
+ if(gesture&&!gesture.moved)return {x,y}
+ if(e.clientX<bounds.left||e.clientX>bounds.right||e.clientY<bounds.top||below)return {x,y}
+ const snap=(distance,n)=>Math.min(8-n,Math.max(0,Math.round(distance/step)))
+ const col=snap(x-left,p.w),row=snap(y-top,p.h)
+ return {x:left+col*step,y:top+row*step,ids:fit(p,col,row)}
+}
+function previewDrag(e){
+ tray.classList.add('dragging')
+ const {x,y,ids}=target(e,drag)
+ // Use the actual board cells for a valid drop. Only the free or blocked
+ // preview needs a separate layer so it can pass over occupied squares.
+ if(ids&&ids[0]===drag.ids?.[0])return
+ ghost.hidden=!!ids
+ if(!ids){
+  const {origin}=drag
+  ghost.style.transform='translate('+(x-origin.left)+'px,'+(y-origin.top)+'px)'
+  ghost.classList.toggle('blocked',ids===null)
+ }
+ $('#tip').textContent=ids?'Release to place':ids===null?'Those squares are taken':'Drag onto the board'
+ if(ids||drag.ids)paint(ids)
+ drag.ids=ids
 }
 window.onpointermove=e=>{
  if(drag?.id!==e.pointerId)return
  if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>6)drag.moved=true
- if(drag.moved){
-  const ids=target(e,true)
-  const shape=tray.children[selected].firstChild
-  const offset=e.pointerType==='touch'?board.clientWidth*.17:0
-  shape.style.transform='translate('+(e.clientX-drag.x)+'px,'+(e.clientY-drag.y-offset)+'px)'
-  shape.style.opacity=ids?0:.75
-  paint(ids)
- }
+ if(drag.moved)previewDrag(e)
 }
 function cancelDrag(){
- if(drag)tray.children[selected].firstChild.removeAttribute('style')
+ if(!drag)return
  drag=null
- paint()
+ ghost.hidden=true
+ tray.classList.remove('dragging')
+ select(selected)
 }
 window.onpointerup=e=>{
  if(drag?.id!==e.pointerId)return
- const moved=drag.moved
+ // A small movement on lift must never change the last visible placement.
+ const {moved,ids}=drag
  cancelDrag()
- if(moved)place(target(e,true))
+ if(moved)place(ids)
 }
-window.onpointercancel=cancelDrag
-board.onpointermove=e=>{if(!drag&&selected!==null)paint(target(e))}
+window.onpointercancel=e=>{if(drag?.id===e.pointerId)cancelDrag()}
+window.onresize=window.onblur=cancelDrag
+board.onpointermove=e=>{if(!drag&&selected!==null)paint(target(e).ids)}
 board.onpointerleave=()=>{if(!drag)paint()}
-board.onclick=e=>{if(!drag)place(target(e))}
+board.onclick=e=>{if(!drag&&selected!==null)place(target(e).ids)}
 function show(title,msg){
  cancelDrag()
  $('h2').textContent=title
@@ -202,7 +242,7 @@ function show(title,msg){
  menu.showModal()
 }
 $('#pause').onclick=()=>show('Paused','Score · '+score)
-$('#help').onclick=()=>show('How to play','Drag a piece onto empty squares or select it and tap where its centre should go. Fill rows or columns to clear them. Use all three pieces for a new set. The round ends when none fit. Earn one point per square and 10 times the number of lines squared per move.')
+$('#help').onclick=()=>show('How to play','Drag a piece and lift your finger to fill the outlined squares. Red crosses mean the piece won’t fit. You can also select a piece and tap where its centre should go. Fill rows or columns to clear them. Use all three pieces for a new set. The round ends when none fit. Earn one point per square and 10 times the number of lines squared per move.')
 menu.oncancel=e=>{if(over)e.preventDefault()}
 $('#resume').onclick=()=>menu.close()
 $('#restart').onclick=()=>{menu.close();start()}
