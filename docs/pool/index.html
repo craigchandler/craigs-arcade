@@ -681,11 +681,15 @@
   const SLIDING_MU = 0.20;
   const ROLLING_MU = {pub6:0.012,pub7:0.012,pro9:0.009};
   const RESTITUTION_BALL = 0.97;
-  const RESTITUTION_RAIL = 0.82;
+  const ROLLING_REBOUND = 0.82; // centre speed ratio on a perpendicular rolling hit
   const BALL_CONTACT_MU = 0.045;
   const RAIL_CONTACT_MU = 0.10;
   const INVERSE_INERTIA = 2.5; // solid sphere: I = (2/5) m R², equal ball masses
   const CUSHION_HEIGHT_RATIO = 0.27; // cushion nose is above sphere centre
+  // A rolling ball hits the raised cushion nose at (1+h) times its
+  // centre speed. Convert the target rebound to contact restitution.
+  const RAIL_IMPULSE_FACTOR = (1+ROLLING_REBOUND)*
+    (1+INVERSE_INERTIA*CUSHION_HEIGHT_RATIO**2)/(1+CUSHION_HEIGHT_RATIO);
   const SPIN_DECEL = 10 / (PHYSICS_HZ * PHYSICS_HZ); // rad/tick²
   const STOP_EPS = 1e-6;
   const MAX_SHOT_SPEED = 5.5; // inches/tick at full tournament-table break
@@ -1212,16 +1216,13 @@
     if(vn>=-STOP_EPS)return false;
     const tx=-ny,ty=nx;
     const h=CUSHION_HEIGHT_RATIO,horiz=Math.sqrt(1-h*h);
-    // Above-centre contact speed and effective mass, including rotation.
-    // The normal impulse is dissipative in both translation and rotation.
-    const normalContact=vn+h*(b.rollX*nx+b.rollY*ny);
-    let jn=-(1+RESTITUTION_RAIL)*normalContact/(1+INVERSE_INERTIA*h*h);
-    let normalHeight=h;
-    if(jn<-vn) {
-      // Extreme opposing spin can demand a vertical contact we cannot model
-      // in 2D. A centre-space rebound is the conservative planar fallback.
-      jn=-(1+RESTITUTION_RAIL)*vn;normalHeight=0;
-    }
+    // With draw, move the effective normal contact towards the centre
+    // in proportion to the opposing roll. This keeps the impulse continuous
+    // even when the top of the ball is spinning away from the rail.
+    const rollN=b.rollX*nx+b.rollY*ny;
+    const normalHeight=h*(-vn)/(-vn+Math.max(0,rollN));
+    const normalContact=vn+normalHeight*rollN;
+    const jn=-RAIL_IMPULSE_FACTOR*normalContact/(1+INVERSE_INERTIA*normalHeight**2);
     const vt=b.vx*tx+b.vy*ty+h*(b.rollX*tx+b.rollY*ty)-horiz*b.sideSpin;
     const jt=clamp(-vt/(1+INVERSE_INERTIA),-RAIL_CONTACT_MU*jn,RAIL_CONTACT_MU*jn);
     b.vx+=jn*nx+jt*tx;b.vy+=jn*ny+jt*ty;
