@@ -1,96 +1,192 @@
-// PeerJS 1.5.5 handles signalling and WebRTC. Only the host resolves turns.
-function poolRooms({start, receive, refresh, ready}) {
+// PeerJS introduces the devices. Use WebRTC when possible, with an
+// encrypted WebSocket fallback for networks that block peer traffic.
+function poolRooms({start, receive, refresh, ready, notify = () => {}}) {
   const el = id => document.getElementById(id);
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const random = n => Array.from(crypto.getRandomValues(new Uint8Array(n)),
     b => alphabet[b % 32]).join('');
   const prefix = 'craigs-pool-v1-';
-  let seat = 0, peer, link, code, ticket, timer, pending = false;
-  const connected = () => Boolean(link?.open);
-  const status = text => { el('roomStatus').textContent = text; };
+  const valid = value => /^[A-HJ-NP-Z2-9]{8}$/.test(value);
+  const field = el('code');
+  let seat = 0, peer, attempt, code, ticket, timer, autoJoin, pending = false;
+  let message = '', retries = 0, joinedBefore = false;
+  const connected = () => Boolean(attempt?.confirmed);
+  function status(text) {
+    message = text;
+    el('roomStatus').textContent = text;
+    const share = seat === 1 && peer?.open && !ticket;
+    el('invite').hidden = !share;
+    el('roomCode').textContent = share || seat === 2 || connected() ? code : '';
+    if (seat) refresh();
+  }
   function controls() {
     el('lobby').hidden = !!seat;
     el('room').hidden = !seat;
-    el('invite').hidden = seat !== 1;
-    el('roomCode').textContent = code || '';
     for (const id of ['tableSelect','ruleSelect','first8Toggle','newRackBtn'])
       el(id).disabled = !!seat;
     el('playAgainBtn').textContent = seat === 2 ? 'Leave game' : 'Play Again';
-    refresh();
   }
-  function leave(message = 'Pass & play on this device') {
-    clearTimeout(timer);
-    const old = peer;
-    peer = link = null;
-    seat = 0;
+  function drop() {
+    const old = attempt;
+    attempt = null;
     pending = false;
+    clearTimeout(timer);
+    if (!old) return;
+    clearTimeout(old.fallback);
+    clearTimeout(old.timeout);
+    old.relay?.close();
+    old.direct.close();
+  }
+  function leave(text = 'Pass & play on this device') {
+    const old = peer;
+    peer = null;
+    seat = 0;
+    drop();
     old?.destroy();
-    status(message);
     controls();
+    status(text);
     start();
   }
-  function retry() {
-    clearTimeout(timer);
-    link = null;
-    pending = false;
-    status('No connection · check the code and network. Retrying…');
-    refresh();
-    if (seat === 2) timer = setTimeout(dial, 3000);
-  }
-  function attach(channel) {
+  function retry(reason) {
+    const playing = connected();
+    drop();
+    if (playing) notify('Connection lost · Reconnecting…');
     if (seat === 1) {
-      const key = channel.metadata?.ticket;
-      if (typeof key !== 'string' || key.length !== 24 || (ticket && ticket !== key)) {
-        channel.on('open', () => channel.close());
+      status(ticket ? 'Waiting for P2 to reconnect…' : reason + ' Waiting for P2 to retry.');
+    } else if (seat === 2) {
+      if (!joinedBefore && ++retries >= 3) {
+        leave(reason + ' Check the code or ask P1 for a new game.');
         return;
       }
-      ticket = key;
+      status(reason + ' Retrying…');
+      timer = setTimeout(dial, 3000);
     }
-    const previous = link;
-    link = channel;
-    previous?.close();
-    const lost = () => { if (channel === link) retry(); };
-    channel.on('close', lost);
-    channel.on('error', lost);
-    channel.on('open', () => {
-      if (channel !== link) return channel.close();
-      clearTimeout(timer);
+  }
+  function confirm() {
+    if (connected()) return;
+    attempt.confirmed = true;
+    clearTimeout(attempt.timeout);
+    retries = 0;
+    joinedBefore = true;
+    if (seat === 1) ticket = attempt.direct.metadata.ticket;
+    else attempt.transport.send({type:'joined'});
+    status('Connected' + (attempt.transport === attempt.relay ? ' via relay' : '') + ' · You are P' + seat);
+    el('drawer').classList.remove('open');
+    notify('Connected · You are P' + seat);
+  }
+  function attach(direct) {
+    const {ticket:key, relayKey} = direct.metadata || {};
+    if (seat === 1 && (typeof key !== 'string' || key.length !== 24 ||
+        (ticket && ticket !== key))) {
+      direct.on('open', () => {
+        direct.send({type:'full'});
+        setTimeout(() => direct.close(),500);
+      });
+      return;
+    }
+    drop();
+    const current = attempt = {direct};
+    const failed = () => {
+      if (current !== attempt) return;
+      const reason = current.tryingRelay && !connected() ? 'Direct play and relay failed.' : 'Connection lost.';
+      retry(reason);
+    };
+    function opened(transport) {
+      if (current !== attempt || current.transport) return;
+      clearTimeout(current.fallback);
+      current.transport = transport;
+      if (transport === direct) current.relay?.close();
+      else direct.close();
       pending = seat === 2;
-      status('Connected · You are P' + seat);
-      el('drawer').classList.remove('open');
-      refresh();
+      status('Syncing the table…');
       ready();
-    });
-    channel.on('data', data => {
-      if (channel === link && data && typeof data === 'object') receive(data);
-    });
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      if (channel === link) {
-        retry();
-        channel.close();
+      // Older guests do not acknowledge their initial snapshot.
+      if (seat === 1 && !relayKey) confirm();
+    }
+    function handle(data) {
+      if (current !== attempt || !data || typeof data !== 'object') return;
+      if (data.type === 'full' && seat === 2) return leave('That room already has two players.');
+      if (!connected()) {
+        if (seat === 1 && data.type === 'joined') confirm();
+        else if (seat === 2 && data.type === 'table') receive(data);
+        return;
       }
-    }, 15000);
+      receive(data);
+    }
+    async function fallback() {
+      if (current !== attempt || current.transport || current.tryingRelay) return;
+      if (!/^[A-HJ-NP-Z2-9]{32}$/.test(relayKey)) {
+        status('Still trying direct play. Reload both devices for relay support.');
+        return;
+      }
+      current.tryingRelay = true;
+      status('Direct connection unavailable. Trying encrypted relay…');
+      try {
+        const {openRelay} = await import('./relay.mjs');
+        if (current !== attempt || current.transport) return;
+        const relay = await openRelay(relayKey,seat,{
+          opened:() => opened(relay),
+          received:data => { if (current.transport === relay) handle(data); },
+          lost:() => { if (current.transport !== direct) failed(); }
+        });
+        current.relay = relay;
+        if (current !== attempt || current.transport) relay.close();
+      } catch {
+        if (current.transport !== direct) failed();
+      }
+    }
+    const lost = () => {
+      if (current.transport === direct) failed();
+      else if (!current.transport) fallback();
+    };
+    direct.on('error', lost);
+    direct.on('close', lost);
+    direct.on('open', () => opened(direct));
+    direct.on('data', data => { if (current.transport === direct) handle(data); });
+    status(seat === 1 ? 'P2 found · Connecting devices…' : 'Looking for P1…');
+    current.fallback = setTimeout(fallback,7000);
+    current.timeout = setTimeout(failed,27000);
   }
   function dial() {
-    if (!peer?.open) return retry();
-    attach(peer.connect(prefix + code, {reliable:true, serialization:'json', metadata:{ticket}}));
+    if (!peer?.open || attempt) return;
+    attach(peer.connect(prefix + code, {
+      reliable:true, serialization:'json', metadata:{ticket,relayKey:random(32)}
+    }));
+  }
+  // A reload in the same tab can still reclaim the guest seat.
+  function guestTicket(room) {
+    const name = 'pool.v1.guest.' + room;
+    const fresh = random(24);
+    try {
+      const saved = sessionStorage.getItem(name);
+      if (/^[A-HJ-NP-Z2-9]{24}$/.test(saved)) return saved;
+      sessionStorage.setItem(name,fresh);
+    } catch { /* Storage can be disabled. */ }
+    return fresh;
   }
   function begin(player, room) {
+    clearTimeout(autoJoin);
+    if (seat) return;
     if (!window.Peer) return status('Reload online to enable multiplayer.');
-    if (!/^[A-HJ-NP-Z2-9]{8}$/.test(room)) return status('Enter the eight-character room code.');
+    if (!valid(room)) return status('Enter the eight-character room code.');
+    field.blur();
     seat = player;
     code = room;
-    ticket = seat === 2 ? random(24) : null;
-    status('Connecting…');
+    retries = 0;
+    joinedBefore = false;
+    ticket = seat === 2 ? guestTicket(room) : null;
     controls();
     start();
-    const instance = peer = new Peer(seat === 1 ? prefix + code : undefined);
-    timer = setTimeout(() => status('Still connecting · check your network or leave and try again.'), 15000);
+    status(seat === 1 ? 'Creating room…' : 'Joining room…');
+    // Avoid a separate cross-origin request to allocate a guest ID.
+    const instance = peer = new Peer(seat === 1 ? prefix + code : prefix + random(24), {
+      config:{iceServers:[{urls:['stun:stun.l.google.com:19302','stun:stun.cloudflare.com:3478']}]}
+    });
+    timer = setTimeout(() => leave('Room service did not respond. Check your internet connection.'), 18000);
     instance.on('open', () => {
-      if (peer !== instance || connected()) return;
+      if (peer !== instance || attempt) return;
       clearTimeout(timer);
-      if (seat === 1) status('Waiting for P2 · share your code');
+      if (seat === 1) status(ticket ? 'Waiting for P2 to reconnect…' : 'Room ready · Share this code with P2');
       else dial();
     });
     instance.on('connection', channel => {
@@ -98,18 +194,39 @@ function poolRooms({start, receive, refresh, ready}) {
       else channel.close();
     });
     instance.on('disconnected', () => {
-      if (peer === instance) setTimeout(() => {
+      if (peer !== instance) return;
+      if (!attempt) status('Reconnecting to the room service…');
+      setTimeout(() => {
         if (instance === peer && instance.disconnected && !instance.destroyed) instance.reconnect();
       }, 2500);
     });
     instance.on('error', error => {
       if (instance !== peer || connected()) return;
-      if (error.type === 'peer-unavailable' || error.type === 'network') retry();
-      else if (error.type !== 'webrtc') leave('Unable to connect. Check your network and try again.');
+      if (error.type === 'peer-unavailable') {
+        if (seat === 2 && attempt) retry('Room not found.');
+        return;
+      }
+      if (error.type === 'webrtc' || (error.type === 'network' && instance.open)) return;
+      if (error.type === 'browser-incompatible') return leave('Open Pool in Safari, Chrome or Firefox to play online.');
+      leave('Can’t reach the room service. Check your internet connection and try again.');
     });
   }
+  function normalise(value) {
+    return value.trim().split('#room=').pop().replace(/[\s-]/g,'').toUpperCase();
+  }
+  const join = () => begin(2,normalise(field.value));
+  field.oninput = () => {
+    clearTimeout(autoJoin);
+    const value = field.value = normalise(field.value);
+    if (!value) return status('Pass & play on this device');
+    if (/[^A-HJ-NP-Z2-9]/.test(value) || value.length > 8) return status('Check the code. It never contains I, O, 0 or 1.');
+    if (!valid(value)) return status('Enter the code · ' + value.length + ' of 8');
+    status('Joining room…');
+    autoJoin = setTimeout(join,400);
+  };
+  field.onkeydown = e => { if (e.key === 'Enter') join(); };
   el('host').onclick = () => begin(1, random(8));
-  el('join').onclick = () => begin(2, el('code').value.trim().toUpperCase());
+  el('join').onclick = join;
   el('leave').onclick = () => leave();
   el('invite').onclick = async () => {
     const url = location.href.split('#')[0] + '#room=' + code;
@@ -119,19 +236,22 @@ function poolRooms({start, receive, refresh, ready}) {
     } catch { status('Share the room code with your opponent.'); }
   };
   const invitation = new URLSearchParams(location.hash.slice(1)).get('room');
-  if (invitation) {
-    el('code').value = invitation.slice(0,8);
+  if (invitation && valid(normalise(invitation))) {
+    field.value = normalise(invitation);
+    status('Tap Join to play in this room.');
     el('drawer').classList.add('open');
   }
   return {
     get seat() { return seat; },
+    get connected() { return connected(); },
+    get message() { return message; },
     allowed: player => !seat || (seat === player && connected() && !pending),
     send(data) {
-      if (!connected()) return;
+      if (!attempt?.transport) return;
       if (seat === 2) pending = true;
-      link.send(data);
+      attempt.transport.send(data);
     },
-    synced() { pending = false; },
+    synced() { pending = false; confirm(); },
     leave
   };
 }

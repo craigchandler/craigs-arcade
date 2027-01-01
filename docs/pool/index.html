@@ -345,13 +345,6 @@
     gap: 6px;
     pointer-events: none;
   }
-  #online { border-bottom:1px solid var(--panel-border); padding-bottom:12px; }
-  #online button, #code { min-height:44px; margin-top:6px; }
-  #code { background:#111923; color:white; border:1px solid #566576; border-radius:10px;
-    width:60%; padding:8px; text-transform:uppercase; font-size:16px; }
-  #roomCode { display:block; font:bold 22px monospace; letter-spacing:3px; color:#65d894; }
-  #roomStatus, #online small { display:block; font-size:13px; margin:6px 0; color:#c0ccd7; }
-  button:disabled, select:disabled { opacity:.5 }
 </style>
 <link rel="icon" href="../assets/arcade.svg">
 <link rel="manifest" href="../manifest.webmanifest">
@@ -361,11 +354,19 @@
 .to-arcade:hover {filter:brightness(1.14)}
 .to-arcade {background:#253343;color:#f7f9ff;border-color:#4b5866;flex-shrink:0} .modal .to-arcade{margin-top:10px} .drawer {padding-bottom: max(16px, env(safe-area-inset-bottom))}
   #online { border-bottom:1px solid var(--panel-border); padding-bottom:12px; }
+  #online .btn-action { font-size:14px; }
+  #host { width:100%; }
+  #code { user-select:text; -webkit-user-select:text; }
+  #roomCode { user-select:all; -webkit-user-select:all; }
+  #roomStatus { color:#99efc0; font-size:14px; font-weight:650; }
+  #networkState { display:block; color:#ffd595; font-size:13px; }
+  #networkState.connected { color:#7cf2ac; }
   #online button, #code { min-height:44px; margin-top:6px; }
   #code { background:#111923; color:white; border:1px solid #566576; border-radius:10px;
     width:60%; padding:8px; text-transform:uppercase; font-size:16px; }
   #roomCode { display:block; font:bold 22px monospace; letter-spacing:3px; color:#65d894; }
-  #roomStatus, #online small { display:block; font-size:13px; margin:6px 0; color:#c0ccd7; }
+  #roomStatus, #online small { display:block; margin:6px 0; line-height:1.35; }
+  #online small { font-size:13px; color:#c0ccd7; }
   button:disabled, select:disabled { opacity:.5 }
 </style>
 </head>
@@ -394,7 +395,7 @@
 </div>
 
 <div class="status-toast" id="toast"></div>
-<div class="hint-bottom" id="hintBar" role="status"><span class="turn-label" id="turnLabel"></span><span id="hintText"></span></div>
+<div class="hint-bottom" id="hintBar" role="status"><span id="networkState" hidden></span><span class="turn-label" id="turnLabel"></span><span id="hintText"></span></div>
 <div class="placement-panel" id="placementPanel" hidden>
   <div class="placement-head" id="placementHead" role="status">Ball in hand</div>
   <div class="placement-reason" id="placementReason"></div>
@@ -412,9 +413,9 @@
       <span role="status" id="roomStatus">Pass &amp; play on this device</span>
       <div id="lobby">
         <button class="btn-action primary" id="host">Create game</button><br>
-        <input id="code" placeholder="Room code" aria-label="Room code" maxlength="8" autocomplete="off">
+        <input id="code" placeholder="Room code" aria-label="Room code" maxlength="160" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="join">
         <button class="btn-action" id="join">Join</button>
-        <small>Starts a new rack via PeerJS. Only share codes with people you trust.</small>
+        <small>Typing all 8 characters joins a new rack. Only share codes with people you trust. PeerJS connects the devices. If direct play fails, Pool tries an encrypted relay via Mosquitto.</small>
       </div>
       <div id="room" hidden>
         <strong id="roomCode"></strong>
@@ -903,7 +904,8 @@
 
   function updatePlacementHUD() {
     const text = document.getElementById('placementInstruction');
-    const message = !rooms.allowed(currentPlayer) ? 'Waiting for position confirmation…' : placementError || 'Tap or drag the white ball, then confirm.';
+    const message = rooms.seat && !rooms.connected ? rooms.message
+      : !rooms.allowed(currentPlayer) ? 'Connected · Waiting for P' + currentPlayer + ' to place the cue ball' : placementError || 'Tap or drag the white ball, then confirm.';
     if (text.textContent !== message) text.textContent = message;
     text.classList.toggle('invalid', Boolean(placementError));
     document.getElementById('confirmPlacement').disabled = Boolean(placementError) || !rooms.allowed(currentPlayer);
@@ -926,6 +928,10 @@
     const rNames = { wpa: 'WPA', wepf: 'WEPF', bca: 'BCA', first8: '8-1st' };
     document.getElementById('ruleBadge').textContent = rNames[ruleset] + (first8Modifier && ruleset !== 'first8' ? ' +8' : '');
 
+    const network = document.getElementById('networkState');
+    network.hidden = !rooms.seat;
+    network.classList.toggle('connected',rooms.connected);
+    network.textContent = rooms.message;
     const hint = document.getElementById('hintBar');
     const panel = document.getElementById('placementPanel');
     const wasPlacement = !panel.hidden;
@@ -938,7 +944,8 @@
     } else {
       const target = groups[currentPlayer] ? `Pot ${playerTarget(currentPlayer)}` : 'Open table';
       document.getElementById('turnLabel').textContent = `Player ${currentPlayer} · ${isFirst8Active() ? '8-ball first / ' : ''}${target}`;
-      document.getElementById('hintText').textContent = !rooms.allowed(currentPlayer) && state !== 'moving' ? 'Online · Waiting for P' + currentPlayer + ' · Menu for room'
+      document.getElementById('hintText').textContent = rooms.seat && !rooms.connected ? 'Open Menu for room details'
+        : !rooms.allowed(currentPlayer) && state !== 'moving' ? 'Waiting for P' + currentPlayer + ' to shoot'
         : state === 'moving' ? 'Balls in motion…'
         : state === 'gameover' ? 'Game over'
         : isBreak ? 'Break shot · groups decided after break'
@@ -2200,8 +2207,8 @@
       document.getElementById('winModal').classList.remove('open');
       createRack();
     },
-    receive:receiveAction, ready:syncTable,
-    refresh() { cancelDrag(); updateHUD(); }
+    receive:receiveAction, ready:syncTable, notify:showToast,
+    refresh() { cancelDrag(); updateHUD(); computeView(); }
   });
   window.addEventListener('resize', () => { cancelDrag(); computeView(); });
   setTableGeometry(tablePreset);

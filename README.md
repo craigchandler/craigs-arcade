@@ -18,9 +18,11 @@ Save the arcade to your home screen for quick access. Favourites, Railshift move
 
 ## Online Pool
 
-Choose the table and rules, then open **Menu → Create game**. Send the link or eight-character code to a friend. They can open the link and tap **Join**, or enter the code under **Menu**. Both players should keep their tabs open. The host resolves shots and starts rematches. A dropped guest connection retries automatically while both pages remain open. Reloading ends the session.
+Choose the table and rules, then open **Menu → Create game**. Wait for **Room ready**. Send the link or eight-character code to a friend. They can open the link and tap **Join**, or type the complete code under **Menu** to join automatically. Keep both tabs open. The table shows **Connected** and each player’s seat once the rack has synced. P1 breaks, resolves shots and starts rematches. If the connection drops, P2 retries automatically. Reloading P1 ends the room.
 
-Online play uses PeerJS 1.5.5 with its public signalling and default ICE services. WebRTC can expose network addresses to the other player. Only play with people you trust. If a network blocks the connection, choose **Leave game** to resume local play.
+Pool uses PeerJS 1.5.5 for introductions and tries direct WebRTC first. Only share invitations with people you trust. A direct connection may expose network addresses to the other player.
+
+If the devices find each other but cannot connect directly within seven seconds, Pool tries an encrypted WebSocket relay via [Eclipse Mosquitto](https://test.mosquitto.org/) using MQTT.js 5.18.1. Both devices need the updated game. The guest supplies a fresh random secret in the PeerJS offer. The relay gets a derived topic and AES-GCM encrypted messages with retention disabled. The room code stays off the broker. The public services can see connection metadata and may be unavailable. If the room service or relay is blocked, choose **Leave game** to play locally.
 
 ## Run locally
 
