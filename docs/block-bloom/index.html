@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en-AU">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Block Bloom</title>
+<link rel="icon" href="../assets/arcade.svg">
+<link rel="manifest" href="../manifest.webmanifest">
+<style>
+*{box-sizing:border-box;user-select:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#100e32;color:white;font:700 16px system-ui;display:grid;place-items:center;min-height:100dvh;padding:max(10px,env(safe-area-inset-top)) 10px max(10px,env(safe-area-inset-bottom))}
+body:before{content:"";position:fixed;inset:0;background:url(night.webp) center/cover;image-rendering:pixelated;z-index:-1}
+main{width:min(94vw,56dvh,480px);display:grid;gap:min(2.3dvh,22px);container-type:inline-size}
+header,section{display:flex;align-items:center;justify-content:space-between}
+h1{margin:0;font:1000 8.4cqw/.95 system-ui;letter-spacing:-.06em;text-shadow:0 .08em #6850bb,0 .15em #201540;transform:skew(-6deg)}
+em{color:#57f8d1;font-style:normal}
+button,a{color:inherit;font:inherit;cursor:pointer;border:1px solid #7461aa;border-radius:15px;background:#30265b;box-shadow:0 4px #130d32;display:grid;place-items:center;min-height:44px;min-width:44px;text-decoration:none}
+button:active{translate:0 2px}
+section{justify-content:space-evenly;text-align:center;font-size:6.7cqw;font-weight:900;line-height:1.15;text-shadow:0 3px #24154c}
+section div{width:49%}
+section div+div{border-left:1px solid #ffffff38;color:#ffd36c}
+small{display:block;font-size:max(11px,2.7cqw);letter-spacing:.18em;margin-bottom:4px}
+#board,footer,dialog{background:#171433;border:2px solid #7965ad;border-radius:4cqw;box-shadow:0 6px #100d29,0 14px 32px #08062666,inset 0 2px #ffffff18}
+#board{display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);aspect-ratio:1;padding:2cqw;gap:.75cqw;touch-action:none}
+i{display:block;background:#2b2750;border-radius:1.25cqw;box-shadow:inset 0 2px 3px #09042288}
+[data-c="1"]{--c:#ff637c;--s:#b42758}
+[data-c="2"]{--c:#35ecc3;--s:#088e92}
+[data-c="3"]{--c:#ffbf45;--s:#d96823}
+[data-c="4"]{--c:#b07aff;--s:#653bc5}
+[data-c="5"]{--c:#4abaff;--s:#295ad3}
+i[data-c]:not([data-c="0"]){background:linear-gradient(145deg,#ffffff30,transparent 54%),var(--c);box-shadow:inset 0 .85cqw #ffffff55,inset 0 -1.55cqw var(--s),inset .65cqw 0 #ffffff28,inset -.65cqw 0 #0001,0 2px #100e30}
+i.preview{opacity:.58}
+i.line{filter:brightness(1.55)}
+footer{display:flex;padding:1.5cqw;height:31cqw;touch-action:none}
+footer button{padding:0;min-width:0;width:33.333%;background:none;box-shadow:none;border:1px solid transparent;cursor:grab;touch-action:none}
+footer button.selected{background:#52457f66;border-color:#9987ed}
+span{display:grid;gap:.45cqw}
+span i{width:5.1cqw;height:5.1cqw;border-radius:.75cqw}
+span i[data-c]{box-shadow:inset 0 .45cqw #ffffff66,inset 0 -.85cqw var(--s)!important}
+p{text-align:center;margin:0;color:#eee9ff;font-size:clamp(12px,3.4cqw,16px);text-shadow:0 2px 4px #100929}
+dialog{width:min(88vw,340px);color:white;text-align:center;border-radius:24px;padding:25px}
+dialog::backdrop{background:#090623bf;backdrop-filter:blur(5px)}
+dialog button,dialog a{width:100%;margin-top:16px}
+#resume{background:#52ebc9;color:#121233}
+h2{margin:0 0 14px}
+[hidden]{display:none}
+@media(orientation:landscape) and (max-height:600px){
+main{width:min(55vw,91dvh);margin-right:36vw;gap:0}
+#board{grid-area:1/1}
+aside{position:fixed;left:61%;width:34vw;top:6%;height:88%;display:flex;flex-direction:column;justify-content:space-around;container-type:inline-size}
+}
+@media(orientation:portrait),(min-height:601px){aside{display:contents}header{order:-2}section{order:-1}}
+</style>
+<main>
+<div id="board" aria-label="8 by 8 board"></div>
+<aside>
+<header><button id="help" aria-label="How to play">?</button><h1>BLOCK <em>BLOOM</em></h1><button id="pause" aria-label="Pause">❚❚</button></header>
+<section><div><small>SCORE</small><output id="points">0</output></div><div><small>♛ BEST</small><output id="record">0</output></div></section>
+<footer></footer>
+<p id="tip">Drag a piece or tap to place</p>
+</aside>
+</main>
+<dialog><h2></h2><p></p><button id="resume">Resume</button><button id="restart">New game</button><a href="../">Back to arcade</a></dialog>
+<script>
+const $=s=>document.querySelector(s)
+const board=$('#board'), tray=$('footer'), menu=$('dialog')
+const tiles=Array.from({length:64},()=>board.appendChild(document.createElement('i')))
+const key='block-bloom:v1:best'
+let best=0
+try{const n=Number(localStorage.getItem(key));if(Number.isSafeInteger(n)&&n>0)best=n}catch{}
+let grid,hand,score,selected,drag,over
+const shapes=['1','11','111','1111','11111','11/11','11/11','11/11/11','10/11','10/10/11','100/100/111','111/010','110/011','011/110','111/111/111']
+function piece(code,c,turns=0){
+ let rows=code.split('/')
+ while(turns--)rows=Array.from(rows[0],(_,x)=>rows.map(row=>row[x]).reverse().join(''))
+ const blocks=[]
+ rows.forEach((row,y)=>Array.from(row,(b,x)=>{if(b==='1')blocks.push([x,y])}))
+ return {blocks,c,w:rows[0].length,h:rows.length}
+}
+const roll=n=>Math.floor(Math.random()*n)
+function deal(){
+ return Array.from({length:3},()=>piece(shapes[roll(shapes.length)],1+roll(5),roll(4)))
+}
+function start(){
+ grid=['00000000','00000000','00000000','44000000','44000002','51100022','55000333','55000333'].join('').split('').map(Number)
+ hand=[piece('111',2),piece('01/01/11',3),piece('111/010',4)]
+ score=0;over=false;selected=drag=null
+ render()
+}
+function fit(p,x,y){
+ if(x<0||y<0||x+p.w>8||y+p.h>8)return null
+ const ids=p.blocks.map(([a,b])=>x+a+8*(y+b))
+ return ids.some(i=>grid[i])?null:ids
+}
+function lines(cells){
+ const clear=new Set()
+ let count=0
+ for(let k=0;k<16;k++){
+  const line=Array.from({length:8},(_,i)=>k<8?k*8+i:k-8+8*i)
+  if(line.every(i=>cells[i])){count++;line.forEach(i=>clear.add(i))}
+ }
+ return {clear,count}
+}
+function paint(ids){
+ const next=grid.slice()
+ if(ids)ids.forEach(i=>next[i]=hand[selected].c)
+ const glow=ids?lines(next).clear:new Set()
+ tiles.forEach((el,i)=>{
+  el.dataset.c=next[i]
+  el.className=glow.has(i)?'line':ids?.includes(i)?'preview':''
+ })
+}
+function render(){
+ paint()
+ $('#record').value=best
+ $('#points').value=score
+ tray.replaceChildren()
+ hand.forEach((p,i)=>{
+  const btn=tray.appendChild(document.createElement('button'))
+  if(!p){btn.disabled=true;return}
+  btn.setAttribute('aria-label','Select piece '+(i+1))
+  const shape=btn.appendChild(document.createElement('span'))
+  for(const [x,y] of p.blocks){
+   const b=shape.appendChild(document.createElement('i'))
+   b.style.gridArea=(y+1)+' / '+(x+1);b.dataset.c=p.c
+  }
+  btn.onpointerdown=e=>{
+   if(e.button||drag)return
+   select(i)
+   drag={x:e.clientX,y:e.clientY,id:e.pointerId}
+   btn.setPointerCapture(e.pointerId)
+  }
+  btn.onclick=e=>{if(!e.detail)select(i)}
+ })
+ select(null)
+}
+function select(i){
+ selected=i
+ Array.from(tray.children,(el,k)=>el.classList.toggle('selected',i===k))
+ $('#tip').textContent=i===null?'Drag a piece or tap to place':'Tap the board to place your piece'
+ paint()
+}
+function place(ids){
+ if(!ids||over)return
+ ids.forEach(i=>grid[i]=hand[selected].c)
+ hand[selected]=null
+ const {clear,count}=lines(grid)
+ clear.forEach(i=>{
+  grid[i]=0
+  tiles[i].animate([{background:'#fff',transform:'scale(1.12)'},{transform:'scale(.45)',opacity:0}],280)
+ })
+ score+=ids.length+count*count*10
+ if(score>best){best=score;try{localStorage.setItem(key,best)}catch{}}
+ if(!hand.some(Boolean))hand=deal()
+ render()
+ over=!hand.some(p=>p&&tiles.some((_,i)=>fit(p,i%8,i>>3)))
+ if(over)show('Game over','No pieces fit. You scored '+score+' points.')
+}
+function target(e,lift=false){
+ const p=hand[selected]
+ if(!p)return
+ const a=tiles[0].getBoundingClientRect(),step=tiles[1].getBoundingClientRect().left-a.left
+ const x=(e.clientX-a.left-a.width/2)/step
+ const y=(e.clientY-a.top-a.height/2)/step-(lift&&e.pointerType==='touch'?1.4:0)
+ if(x<-.5||x>7.5||y<-.5||y>7.5)return
+ const clamp=(v,n)=>Math.min(8-n,Math.max(0,Math.round(v-(n-1)/2)))
+ return fit(p,clamp(x,p.w),clamp(y,p.h))
+}
+window.onpointermove=e=>{
+ if(drag?.id!==e.pointerId)return
+ if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>6)drag.moved=true
+ if(drag.moved){
+  const ids=target(e,true)
+  const shape=tray.children[selected].firstChild
+  const offset=e.pointerType==='touch'?board.clientWidth*.17:0
+  shape.style.transform='translate('+(e.clientX-drag.x)+'px,'+(e.clientY-drag.y-offset)+'px)'
+  shape.style.opacity=ids?0:.75
+  paint(ids)
+ }
+}
+function cancelDrag(){
+ if(drag)tray.children[selected].firstChild.removeAttribute('style')
+ drag=null
+ paint()
+}
+window.onpointerup=e=>{
+ if(drag?.id!==e.pointerId)return
+ const moved=drag.moved
+ cancelDrag()
+ if(moved)place(target(e,true))
+}
+window.onpointercancel=cancelDrag
+board.onpointermove=e=>{if(!drag&&selected!==null)paint(target(e))}
+board.onpointerleave=()=>{if(!drag)paint()}
+board.onclick=e=>{if(!drag)place(target(e))}
+function show(title,msg){
+ cancelDrag()
+ $('h2').textContent=title
+ $('dialog p').textContent=msg
+ $('#resume').hidden=over
+ $('#restart').textContent=over?'Play again':'New game'
+ menu.showModal()
+}
+$('#pause').onclick=()=>show('Paused','Score · '+score)
+$('#help').onclick=()=>show('How to play','Drag a piece onto empty squares or select it and tap where its centre should go. Fill rows or columns to clear them. Use all three pieces for a new set. The round ends when none fit. Earn one point per square and 10 times the number of lines squared per move.')
+menu.oncancel=e=>{if(over)e.preventDefault()}
+$('#resume').onclick=()=>menu.close()
+$('#restart').onclick=()=>{menu.close();start()}
+start()
+</script>
+</html>
