@@ -1,9 +1,9 @@
-// Keep the home screen and all listed games ready for offline use.
+// Keep the home screen and all local games and covers ready for offline use.
 // Check the network first so an edit to games.json needs no cache version bump.
 const VERSION = 'craigs-arcade-v1';
 const root = self.registration.scope;
 const url = path => new URL(path, root).href;
-const shell = ['./', 'arcade.css', 'arcade.js', 'manifest.webmanifest',
+const shell = ['./', 'arcade.css', 'arcade.js', 'catalogue.mjs', 'manifest.webmanifest',
   'assets/arcade.svg', 'assets/title.svg', 'assets/hills.webp', 'assets/dm-400.woff',
   'assets/dm-700.woff', 'assets/icon-192.png', 'assets/icon-512.png'];
 
@@ -12,12 +12,14 @@ async function warmGames(cache, response) {
   const files = catalogue.flatMap(game => {
     if (!/^[a-z0-9-]+$/.test(game?.id || '')) return [];
     const folder = game.id + '/';
+    // External sites manage their own deployment. Only their artwork lives here.
+    if (game.url !== undefined) return game.cover ? [folder + game.cover] : [];
     return [folder, ...[game.cover, ...(game.assets || [])].filter(Boolean).map(name => folder + name)];
   });
   await Promise.allSettled(files.map(async file => {
     const target = url(file);
     if (!target.startsWith(root)) return;
-    const fresh = await fetch(target, {cache:'no-cache'});
+    const fresh = await fetch(target, {cache:'no-cache', redirect:'error'});
     if (fresh.ok && !fresh.redirected) await cache.put(target, fresh);
   }));
 }

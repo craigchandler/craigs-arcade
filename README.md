@@ -2,7 +2,7 @@
 
 [**Play at play.craigchandler.xyz**](https://play.craigchandler.xyz/)
 
-A little collection of mobile browser games I made for my kids and me. AI generated the game code and artwork. I tested the games and used that feedback to refine how they play.
+A little collection of mobile browser games for my kids and me. AI generated the code and artwork for the locally hosted games. I tested them and used that feedback to refine how they play.
 
 | Game | Players | How to play |
 | --- | --- | --- |
@@ -14,8 +14,11 @@ A little collection of mobile browser games I made for my kids and me. AI genera
 | [Last Light](https://play.craigchandler.xyz/last-light/) | 1 | Build and upgrade towers to repel alien ships across twelve city districts through 12 waves each. |
 | [Beyond the Map](https://play.craigchandler.xyz/beyond-the-map/) | 1 | Explore six shifting biomes, dash past monsters and bring lost seals back to camp before supplies run out. |
 | [Block Bloom](https://play.craigchandler.xyz/block-bloom/) | 1 | Fit pieces on an 8×8 board and clear rows and columns. |
+| [NetHack Lantern](https://nethack.craigchandler.xyz/) | 1 | Explore the Dungeons of Doom with a loyal pet. Opens on a separate site and needs internet access. |
 
-Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and local Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Beyond the Map saves upgrades and discoveries between expeditions. Block Bloom remembers your best score. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
+Search by title or category, tap a heart to save a favourite, then use **Surprise me** to play a random game from the visible selection. When offline, external cards still show their covers and hearts. **Internet required** replaces **Play** and Surprise me skips those games.
+
+Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and local Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Beyond the Map saves upgrades and discoveries between expeditions. Block Bloom remembers your best score. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the local games and all covers.
 
 The arcade and all game pages redirect old HTTP links on play.craigchandler.xyz to HTTPS, including bookmarks and invitations. Browsers store saves and favourites separately for HTTP and HTTPS. The redirect leaves existing browser data untouched.
 
@@ -136,6 +139,20 @@ node --test
 ```
 
 The importer adds the HTTPS redirect to the published HTML and copies the game files to `docs/orbit/` and adds an entry to [games.json](docs/games.json). It preserves the HTML. Add a **Back to arcade** link in the game menu. For a game with separate assets, see the manual steps in the agent guide. To display a player range, use the maximum for `players` and add `minPlayers` to the catalogue entry.
+
+### Link an external game
+
+Keep the game in its own repository and deploy it independently. Open its HTTPS URL and start a game before publishing the card. This example uses a local cover file.
+
+```sh
+node add-game.mjs --external "https://games.example.org/orbit/" "Orbit" "Puzzle" 1 ~/Downloads/orbit.webp
+node add-game.mjs --check
+node --test
+```
+
+The importer copies only the cover to `docs/orbit/` and appends the catalogue entry. It never downloads the game. Add `--same-tab` at the end to open in the current tab. The default is a new tab.
+
+For a manual entry, use [NetHack Lantern](docs/games.json) as a model. Set `url` to an absolute HTTPS address without embedded credentials. Set `openInNewTab` to `false` for the current tab or omit it for a new tab. Both modes use `rel="noopener noreferrer"`. Keep `cover` relative to `docs/<id>/` and omit `assets` and the local game page. The other site manages its own saves and updates. The arcade caches its card artwork only.
 
 ## GitHub Pages
 

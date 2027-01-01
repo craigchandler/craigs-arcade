@@ -1,13 +1,19 @@
-// Optional importer for a self-contained HTML file. No npm packages needed.
+// Optional importer for self-contained HTML files and external games. No npm packages needed.
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync, existsSync, renameSync,
          rmSync, statSync } from 'node:fs';
 import { dirname, extname, join } from 'node:path';
+import { launchLink, localFile } from './docs/catalogue.mjs';
 import { fileURLToPath } from 'node:url';
 
 const site = join(dirname(fileURLToPath(import.meta.url)), 'docs');
 const file = join(site, 'games.json');
 const games = JSON.parse(readFileSync(file, 'utf8'));
-const [source, title, category, count, artwork] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const external = args[0] === '--external';
+if (external) args.shift();
+const sameTab = external && args.at(-1) === '--same-tab';
+if (sameTab) args.pop();
+const [source, title, category, count, artwork] = args;
 
 function check(condition, message) {
   if (!condition) throw new Error(message);
@@ -28,11 +34,13 @@ function validate() {
         'Bad player range for ' + game.id);
     }
     check(game.assets === undefined || Array.isArray(game.assets), 'Invalid asset list for ' + game.id);
-    const files = ['index.html', ...(game.assets || [])];
+    launchLink(game);
+    const remote = game.url !== undefined;
+    if (remote) check(game.assets === undefined, 'External games cannot list runtime assets: ' + game.id);
+    const files = remote ? [] : ['index.html', ...(game.assets || [])];
     if (game.cover !== undefined) files.push(game.cover);
     for (const name of files) {
-      check(typeof name === 'string' && !/[\\:?#]/.test(name) &&
-        name.split('/').every(part => part && part !== '.' && part !== '..'),
+      check(localFile(name),
         'Expected a relative file path for ' + game.id + ', got ' + name);
       const path = join(site, game.id, name);
       check(existsSync(path) && statSync(path).isFile(), 'Missing ' + game.id + '/' + name);
@@ -52,17 +60,25 @@ function withHttps(html) {
 }
 
 function add() {
-  check(source && /\.html?$/i.test(source) && title?.trim() && category?.trim() &&
-    /^[1-9][0-9]*$/.test(count) && process.argv.length <= 7,
-    'Usage: node add-game.mjs file.html "Game title" "Category" 1 [cover.webp]');
+  check(source && (external || /\.html?$/i.test(source)) && title?.trim() && category?.trim() &&
+    /^[1-9][0-9]*$/.test(count) && args.length <= 5,
+    'Usage: node add-game.mjs file.html "Game title" "Category" 1 [cover.webp]\n' +
+    '   or: node add-game.mjs --external https://example.org/ "Game title" "Category" 1 [cover.webp] [--same-tab]');
   const id = title.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   check(id, 'Use at least one English letter or digit in the title.');
   const folder = join(site, id);
   check(!existsSync(folder) && !games.some(game => game.id === id), 'Already in use: ' + id);
-  const html = readFileSync(source, 'utf8');
-  check(/<html[\s>]|<!doctype html/i.test(html), 'Choose a self-contained HTML game.');
   const game = {id, title:title.trim(), category:category.trim(), players:Number(count)};
+  let html;
+  if (external) {
+    game.url = source;
+    game.openInNewTab = !sameTab;
+    launchLink(game);
+  } else {
+    html = readFileSync(source, 'utf8');
+    check(/<html[\s>]|<!doctype html/i.test(html), 'Choose a self-contained HTML game.');
+  }
   if (artwork) {
     const ext = extname(artwork).toLowerCase();
     check(['.webp','.png','.jpg','.jpeg','.avif'].includes(ext) && statSync(artwork).isFile(), 'Invalid cover image');
@@ -71,7 +87,7 @@ function add() {
   const temporary = file + '.' + process.pid + '.tmp';
   mkdirSync(folder);
   try {
-    writeFileSync(join(folder, 'index.html'), withHttps(html), {flag:'wx'});
+    if (!external) writeFileSync(join(folder, 'index.html'), withHttps(html), {flag:'wx'});
     if (artwork) copyFileSync(artwork, join(folder, game.cover));
     games.push(game);
     validate();
@@ -82,12 +98,13 @@ function add() {
     rmSync(folder, {recursive:true, force:true});
     throw error;
   }
+  if (external) return console.log('Added ' + game.title + '. Verify the live URL and test both online and offline before publishing.');
   console.log('Added ' + game.title + ' at /' + id + '/. Check the return link, test locally and publish docs on main.');
 }
 
 try {
   validate();
-  if (source !== '--check') add();
+  if (external || source !== '--check') add();
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

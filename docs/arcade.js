@@ -1,8 +1,9 @@
-'use strict';
+import { cardState, launchLink, localFile } from './catalogue.mjs';
 
 const byId = id => document.getElementById(id);
 const games = byId('games');
 const random = byId('random');
+const search = byId('search');
 const favouriteKey = 'craigs-arcade.favourites.v1';
 const favourites = new Set();
 const entries = new Map();
@@ -23,16 +24,30 @@ function syncFavourites() {
 function updateList() {
   byId('all').setAttribute('aria-pressed', !onlyFavourites);
   byId('favourites').setAttribute('aria-pressed', onlyFavourites);
+  const query = search.value.trim();
+  const filters = {favourites, onlyFavourites, query, online:navigator.onLine};
   let count = 0;
-  for (const [id, card] of entries) {
-    const saved = favourites.has(id);
+  for (const {game, card, launch, link} of entries.values()) {
+    const {saved, visible, offline} = cardState(game, filters);
     card.querySelector('.save').setAttribute('aria-pressed', saved);
-    card.hidden = onlyFavourites && !saved;
+    card.hidden = !visible;
+    if (offline) {
+      launch.removeAttribute('href');
+      launch.setAttribute('aria-disabled', 'true');
+    } else if (!launch.hasAttribute('href')) {
+      launch.href = link.href;
+      launch.removeAttribute('aria-disabled');
+    }
     if (!card.hidden) count++;
   }
-  byId('empty').hidden = !onlyFavourites || count > 0 || !entries.size;
-  random.disabled = count === 0;
+  byId('empty').hidden = !onlyFavourites || !!query || count > 0 || !entries.size;
+  byId('no-results').hidden = !query || count > 0 || !entries.size;
+  random.disabled = !availableGames().length;
   random.title = onlyFavourites ? 'Play a random favourite' : 'Play a random game';
+}
+
+function availableGames() {
+  return games.querySelectorAll('.card:not([hidden]) .launch[href]');
 }
 
 function changeFilter(value) {
@@ -44,9 +59,17 @@ function changeFilter(value) {
 function addCard(game) {
   const card = byId('card').content.firstElementChild.cloneNode(true);
   const {id, title, minPlayers, players, category, cover} = game;
-  const url = './' + id + '/';
+  let link;
+  try { link = launchLink(game); }
+  catch (error) { console.warn(error.message); return; }
   const launch = card.querySelector('.launch');
-  launch.href = url;
+  Object.assign(launch, link);
+  if (link.target) {
+    const badge = card.querySelector('.external');
+    badge.hidden = false;
+    badge.title = link.target === '_blank' ? 'External game, opens in a new tab' : 'External game';
+    badge.querySelector('.sr').textContent = badge.title;
+  }
   card.querySelector('h2').textContent = title;
   card.querySelector('.category').textContent = category;
   const count = minPlayers ? minPlayers + '–' + players : players;
@@ -57,9 +80,9 @@ function addCard(game) {
     art.parentElement.classList.add('placeholder');
     art.src = 'assets/arcade.svg';
   }
-  if (cover) {
+  if (localFile(cover)) {
     art.addEventListener('error', placeholder, {once:true});
-    art.src = url + cover;
+    art.src = './' + id + '/' + cover;
   } else placeholder();
   const save = card.querySelector('.save');
   save.setAttribute('aria-label', 'Favourite ' + title);
@@ -77,13 +100,16 @@ function addCard(game) {
     updateList();
     if (card.hidden) {
       const next = games.querySelector('.card:not([hidden]) .save');
-      (next || byId('browse')).focus({preventScroll:true});
+      (next || (search.value.trim() ? search : byId('browse'))).focus({preventScroll:true});
     }
   });
-  entries.set(id, card);
+  entries.set(id, {game, card, launch, link});
   games.append(card);
 }
 
+search.addEventListener('input', updateList);
+window.addEventListener('online', updateList);
+window.addEventListener('offline', updateList);
 byId('all').onclick = () => changeFilter(false);
 byId('favourites').onclick = () => changeFilter(true);
 byId('browse').onclick = () => {
@@ -91,8 +117,8 @@ byId('browse').onclick = () => {
   byId('all').focus();
 };
 random.onclick = () => {
-  const available = [...entries.values()].filter(card => !card.hidden);
-  if (available.length) available[Math.floor(Math.random() * available.length)].querySelector('.launch').click();
+  const available = availableGames();
+  if (available.length) available[Math.floor(Math.random() * available.length)].click();
 };
 byId('about').onclick = () => byId('about-info').showModal();
 byId('install').onclick = async () => {
@@ -127,7 +153,7 @@ async function loadGames() {
     const response = await fetch('./games.json', {cache:'no-cache'});
     if (!response.ok) throw Error('Game catalogue unavailable');
     for (const game of await response.json()) {
-      if (!/^[a-z0-9-]+$/.test(game?.id || '') || entries.has(game.id) || !game.title) continue;
+      if (typeof game?.id !== 'string' || !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(game.id) || entries.has(game.id) || !game.title) continue;
       addCard(game);
     }
     if (!entries.size) throw Error('No valid entries');

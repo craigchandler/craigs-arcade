@@ -62,5 +62,14 @@
     "players": 1,
     "cover": "cover.webp",
     "assets": ["night.webp"]
+  },
+  {
+    "id": "nethack-lantern",
+    "title": "NetHack Lantern",
+    "category": "Roguelike",
+    "players": 1,
+    "url": "https://nethack.craigchandler.xyz/",
+    "openInNewTab": true,
+    "cover": "cover.webp"
   }
 ]

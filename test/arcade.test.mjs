@@ -1,15 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, cpSync, rmSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, cpSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { runInNewContext } from 'node:vm';
+import { cardState, launchLink } from '../docs/catalogue.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = file => readFileSync(join(root, 'docs', file));
 const games = JSON.parse(read('games.json'));
+const localGames = games.filter(game => !game.url);
+const externalGames = games.filter(game => game.url);
 const run = (cwd, ...args) => spawnSync(process.execPath, ['add-game.mjs', ...args], {cwd, encoding:'utf8'});
 
 test('Pages source, application manifest and catalogue are intact', () => {
@@ -21,7 +24,7 @@ test('Pages source, application manifest and catalogue are intact', () => {
   for (const icon of manifest.icons) assert.ok(read(icon.src).length);
   const result = run(root, '--check');
   assert.equal(result.status, 0, result.stderr);
-  for (const game of games) {
+  for (const game of localGames) {
     const html = read(game.id + '/index.html').toString();
     assert.match(html, /<meta\s+[^>]*name=["']viewport["']/i, game.id);
     assert.match(html, /href=["']\.\.\/["']/i, game.id + ' needs a relative return link');
@@ -32,7 +35,7 @@ const httpsScript = /<script id="arcade-https">([\s\S]*?)<\/script>/;
 
 test('HTTP upgrades on every public page preserve direct links without redirecting local development', () => {
   const host = read('CNAME').toString().trim();
-  for (const folder of ['', ...games.map(game => game.id + '/')]) {
+  for (const folder of ['', ...localGames.map(game => game.id + '/')]) {
     const page = read(folder+'index.html').toString();
     const redirect = page.match(httpsScript);
     assert.ok(redirect && page.indexOf('<script') === redirect.index, folder);
@@ -53,7 +56,7 @@ test('HTTP upgrades on every public page preserve direct links without redirecti
   }
 });
 
-test('importer copies a game and cover, rejects duplicates and detects missing assets', t => {
+function importerFixture(t) {
   const dir = mkdtempSync(join(tmpdir(), 'arcade-'));
   t.after(() => rmSync(dir, {recursive:true, force:true}));
   cpSync(join(root,'add-game.mjs'), join(dir,'add-game.mjs'));
@@ -65,6 +68,12 @@ test('importer copies a game and cover, rejects duplicates and detects missing a
   writeFileSync(list, JSON.stringify([{id:'demo',title:'Demo',players:1,category:'Puzzle'}]));
   writeFileSync(join(dir,'input.html'), demo);
   writeFileSync(join(dir,'image.png'), read('assets/icon-192.png'));
+  cpSync(join(root,'docs','catalogue.mjs'), join(docs,'catalogue.mjs'));
+  return {dir, docs, list, demo};
+}
+
+test('importer copies a game and cover, rejects duplicates and detects missing assets', t => {
+  const {dir, docs, list, demo} = importerFixture(t);
   const args = ['input.html', 'Orbit Run', 'Arcade', '1', 'image.png'];
   const imported = run(dir, ...args);
   assert.equal(imported.status, 0, imported.stderr);
@@ -94,6 +103,72 @@ test('importer copies a game and cover, rejects duplicates and detects missing a
   }
 });
 
+test('local and external launch links use the configured tab and safe defaults', () => {
+  assert.deepEqual(launchLink({id:'demo'}), {href:'./demo/'});
+  const url = 'https://games.example/play?level=2#start';
+  const expected = {href:url, target:'_blank', rel:'noopener noreferrer'};
+  assert.deepEqual(launchLink({url}), expected);
+  assert.deepEqual(launchLink({url, openInNewTab:true}), expected);
+  assert.deepEqual(launchLink({url, openInNewTab:false}), {...expected, target:'_self'});
+  for (const bad of [null, '', 1, [url], 'http://example.org', 'javascript:alert(1)', 'data:text/html,hi',
+    '//example.org', './game', 'https:example.org', 'https:///example.org', 'https://', 'https://bad host',
+    'https://user:pass@example.org/', 'https://example.org:99999/', 'https://example.org/\n']) {
+    assert.throws(() => launchLink({url:bad}), /HTTPS/, String(bad));
+  }
+});
+
+test('search and favourites keep offline external cards visible but out of random play', () => {
+  const external = {id:'away', title:'Orbit Run', category:'Arcade', url:'https://example.org/'};
+  const local = {id:'home', title:'Dash', category:'Arcade'};
+  const filters = {favourites:new Set(['away']), onlyFavourites:true, query:' ORBIT ', online:true};
+  assert.deepEqual(cardState(external, filters), {saved:true, visible:true, offline:false});
+  filters.query = 'arcade';
+  assert.equal(cardState(local, filters).visible, false);
+  filters.online = false;
+  assert.deepEqual(cardState(external, filters), {saved:true, visible:true, offline:true});
+  filters.onlyFavourites = false;
+  assert.deepEqual(cardState(local, filters), {saved:false, visible:true, offline:false});
+  filters.query = 'dash';
+  assert.equal(cardState(external, filters).visible, false);
+});
+
+test('external importer copies only the local cover and validates manual entries', t => {
+  const {dir, docs, list} = importerFixture(t);
+  const url = 'https://example.org/game/';
+  const args = ['Remote', 'Puzzle', '1', 'image.png'];
+  const snapshot = readFileSync(list,'utf8');
+  assert.notEqual(run(dir, '--external', 'http://example.org', ...args).status, 0);
+  assert.equal(readFileSync(list,'utf8'), snapshot);
+  const result = run(dir, '--external', url, ...args);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(readdirSync(join(docs,'remote')), ['cover.png']);
+  assert.deepEqual(readFileSync(join(docs,'remote','cover.png')), read('assets/icon-192.png'));
+  assert.notEqual(run(dir, '--external', url, ...args).status, 0);
+  assert.equal(run(dir, '--external', url, 'Same tab', 'Puzzle', '1', '--same-tab').status, 0);
+  const [demo, remote, same] = JSON.parse(readFileSync(list));
+  assert.equal(remote.url,url);
+  assert.equal(remote.openInNewTab,true);
+  assert.equal(same.openInNewTab,false);
+  delete remote.openInNewTab;
+  writeFileSync(list, JSON.stringify([demo, remote]));
+  assert.equal(run(dir, '--check').status, 0);
+  for (const changes of [{url:null}, {url:'http://example.org'}, {openInNewTab:'false'}, {assets:[]},
+    {cover:'https://example.org/art.png'}, {cover:'../demo/index.html'}, {cover:'missing.webp'}]) {
+    writeFileSync(list, JSON.stringify([demo, {...remote, ...changes}]));
+    assert.notEqual(run(dir, '--check').status, 0, JSON.stringify(changes));
+  }
+  writeFileSync(list, JSON.stringify([{...demo, openInNewTab:true}]));
+  assert.notEqual(run(dir, '--check').status, 0);
+});
+
+test('NetHack Lantern has a local cover and launches the separate site', () => {
+  const game = externalGames.find(game => game.id === 'nethack-lantern');
+  assert.equal(game.url, 'https://nethack.craigchandler.xyz/');
+  assert.equal(launchLink(game).target, '_blank');
+  assert.deepEqual(readdirSync(join(root, 'docs', game.id)), ['cover.webp']);
+  assert.equal(game.cover, 'cover.webp');
+});
+
 // Use the real service worker with an in-memory network and cache. Simulate
 // both the custom domain and the repository subdirectory before DNS goes live.
 for (const base of ['https://play.craigchandler.xyz/', 'https://craigchandler.github.io/craigs-arcade/']) {
@@ -104,6 +179,7 @@ for (const base of ['https://play.craigchandler.xyz/', 'https://craigchandler.gi
       registration:{scope:base}, clients:{async claim() {}}, async skipWaiting() {},
       addEventListener(event, handler) { handlers.set(event, handler); }
     };
+    const requests = [];
     let offline = false;
     const fileFor = url => {
       assert.ok(url.startsWith(base), url);
@@ -111,6 +187,7 @@ for (const base of ['https://play.craigchandler.xyz/', 'https://craigchandler.gi
       return read(url.endsWith('/') ? path+'index.html' : path);
     };
     async function fetch(req) {
+      requests.push(req.url || req);
       if (offline) throw new TypeError('Network unavailable');
       return new Response(fileFor(req.url || req));
     }
@@ -136,11 +213,17 @@ for (const base of ['https://play.craigchandler.xyz/', 'https://craigchandler.gi
     }
     await dispatch('install');
     await dispatch('activate');
+    for (const game of externalGames) {
+      assert.equal(await dispatch('fetch', game.url), undefined);
+      const folder = base + game.id + '/';
+      assert.deepEqual(requests.filter(path => path.startsWith(folder)), game.cover ? [folder + game.cover] : []);
+    }
+    assert.ok(requests.every(path => path.startsWith(base)), 'No off-site requests, even failed ones');
     offline = true;
-    const paths = ['./', 'index.html', 'games.json', 'arcade.js', 'arcade.css', 'manifest.webmanifest'];
+    const paths = ['./', 'index.html', 'games.json', 'arcade.js', 'catalogue.mjs', 'arcade.css', 'manifest.webmanifest'];
     for (const game of games) {
       const folder = game.id + '/';
-      paths.push(folder, folder+'index.html');
+      if (!game.url) paths.push(folder, folder+'index.html');
       for (const file of [game.cover, ...(game.assets || [])].filter(Boolean)) paths.push(folder + file);
     }
     const script = read('pool/index.html').toString().match(/src="(rooms\.js\?v=\d+)"/)[1];
