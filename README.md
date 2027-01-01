@@ -23,7 +23,11 @@ Choose the table and rules, then open **Menu → Create game**. Wait for **Room 
 
 Pool uses PeerJS 1.5.5 for introductions and tries direct WebRTC first. Only share invitations with people you trust. A direct connection may expose network addresses to the other player.
 
-If the devices find each other but cannot connect directly within seven seconds, Pool tries an encrypted WebSocket relay via [Eclipse Mosquitto](https://test.mosquitto.org/) using MQTT.js 5.18.1. Both devices need the updated game. The guest supplies a fresh random secret in the PeerJS offer. The relay gets a derived topic and AES-GCM encrypted messages with retention disabled. The room code stays off the broker. The public services can see connection metadata and may be unavailable. If the room service or relay is blocked, choose **Leave game** to play locally.
+If the devices find each other but cannot connect directly within seven seconds, Pool tries an encrypted WebSocket relay via [Eclipse Mosquitto](https://test.mosquitto.org/) using MQTT.js 5.18.1. If that relay fails, the next attempt switches both players to [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker). Both devices need the updated game.
+
+Use HTTPS to load Pool so the browser can verify the game files. If the browser lacks the Web Crypto API for hashing and encryption, Pool loads a local copy of the same algorithms from Noble (ciphers 2.5.0 and hashes 2.5.1). Message encryption alone cannot protect the page from tampering over HTTP.
+
+The guest supplies a fresh random secret in the PeerJS offer. The relay gets a derived topic and AES-GCM encrypted messages with retention disabled. The room code stays off the broker. The public services can see connection metadata and may be unavailable. If the room service or relay is blocked, choose **Leave game** to play locally.
 
 ## Run locally
 

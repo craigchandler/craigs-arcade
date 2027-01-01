@@ -118,6 +118,9 @@ for (const base of ['https://play.craigchandler.xyz/', 'https://craigchandler.gi
     const script = read('pool/index.html').toString().match(/src="(rooms\.js\?v=\d+)"/)[1];
     const roomResponse = await dispatch('fetch','pool/'+script);
     assert.deepEqual(Buffer.from(await roomResponse.arrayBuffer()),read('pool/rooms.js'));
+    const relay = read('pool/rooms.js').toString().match(/import\('\.\/(relay\.mjs\?v=\d+)'\)/)[1];
+    const relayResponse = await dispatch('fetch','pool/'+relay);
+    assert.deepEqual(Buffer.from(await relayResponse.arrayBuffer()),read('pool/relay.mjs'));
     for (const path of paths) {
       const response = await dispatch('fetch', path);
       assert.ok(response?.ok, path);

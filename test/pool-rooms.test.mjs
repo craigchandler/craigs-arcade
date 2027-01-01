@@ -24,6 +24,7 @@ function client(hash='') {
     connect(id,options) {
       this.target = id;
       this.link = channel(options.metadata.ticket);
+      this.link.metadata = options.metadata;
       return this.link;
     }
     destroy() { this.open = false; }
@@ -163,4 +164,22 @@ test('host gets feedback for registration timeouts and failed table sync', () =>
   tick(27000);
   assert.equal(reports.at(-1).phase,'waiting');
   assert.match(reports.at(-1).text,/sync/);
+});
+
+test('a failed relay switches both peers to the backup on the next offer', async () => {
+  const {el,peers,tick,reports} = client('#room=ABCDEF23');
+  el('join').onclick();
+  const peer = peers[0];
+  peer.online();
+  const first = peer.link.metadata;
+  assert.equal(first.broker,0);
+  tick(7000);
+  assert.equal(reports.at(-1).phase,'relay');
+  // No module loader in the VM. The attempt fails before opening a socket.
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(reports.at(-1).phase,'retrying');
+  tick(3000);
+  assert.equal(peer.link.metadata.broker,1);
+  assert.notEqual(peer.link.metadata.relayKey,first.relayKey);
+  assert.equal(peer.link.metadata.ticket,first.ticket);
 });

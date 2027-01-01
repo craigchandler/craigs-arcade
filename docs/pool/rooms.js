@@ -9,6 +9,7 @@ function poolRooms({start, receive, refresh, ready, report = () => {}}) {
   const valid = value => /^[A-HJ-NP-Z2-9]{8}$/.test(value);
   const field = el('code');
   let seat = 0, peer, attempt, code, ticket, timer, autoJoin, pending = false;
+  let nextBroker = 0;
   let message = '', retries = 0, joinedBefore = false;
   const connected = () => Boolean(attempt?.confirmed);
   function status(text, phase = seat ? 'connecting' : 'idle') {
@@ -51,12 +52,16 @@ function poolRooms({start, receive, refresh, ready, report = () => {}}) {
     if (error) report({phase:'failed', text:error, seat:player, code});
   }
   function retry(reason) {
+    // The guest chooses the broker in the next offer, so both sides agree
+    // even when only one side could reach the previous broker.
+    const relayFailed = attempt?.tryingRelay && attempt.transport !== attempt.direct;
+    if (seat === 2 && relayFailed) nextBroker = 1 - nextBroker;
     drop();
     if (seat === 1) {
-      status(reason + ' Your room is still open for P2 to reconnect.', 'waiting');
+      status((ticket ? '' : 'P2 was found. ') + reason + ' Keep this room open while P2 retries.', 'waiting');
     } else if (seat === 2) {
       if (!joinedBefore && ++retries >= 3) {
-        leave(reason + ' Check the code or ask P1 for a new game.');
+        leave(reason + (relayFailed ? ' Try a different network on one device.' : ' Check the code or ask P1 for a new game.'));
         return;
       }
       status(reason + ' Trying again in 3 seconds…', 'retrying');
@@ -85,12 +90,14 @@ function poolRooms({start, receive, refresh, ready, report = () => {}}) {
       return;
     }
     drop();
+    const broker = direct.metadata?.broker === 1 ? 1 : 0;
+    const relayName = broker === 1 ? 'EMQX' : 'Mosquitto';
     const current = attempt = {direct};
-    const failed = () => {
+    const failed = (detail) => {
       if (current !== attempt) return;
       const reason = connected() ? 'Connection lost.'
         : current.transport ? 'The table didn’t sync in time.'
-        : current.tryingRelay ? 'Direct play and relay failed.' : 'The other device didn’t respond.';
+        : detail || (current.tryingRelay ? relayName + ' timed out waiting for the other device.' : 'The other device didn’t respond.');
       retry(reason);
     };
     function opened(transport) {
@@ -122,19 +129,24 @@ function poolRooms({start, receive, refresh, ready, report = () => {}}) {
         return;
       }
       current.tryingRelay = true;
-      status('Direct play didn’t connect. Trying the encrypted relay…', 'relay');
+      status('Direct play didn’t connect. Trying ' + relayName + '…', 'relay');
       try {
-        const {openRelay} = await import('./relay.mjs');
+        const {openRelay} = await import('./relay.mjs?v=4');
         if (current !== attempt || current.transport) return;
         const relay = await openRelay(relayKey,seat,{
+          broker,
+          waiting:() => {
+            if (current === attempt && !current.transport)
+              status(relayName + ' is ready. Waiting for P' + (3-seat) + '…', 'relay');
+          },
           opened:() => opened(relay),
           received:data => { if (current.transport === relay) handle(data); },
-          lost:() => { if (current.transport !== direct) failed(); }
+          lost:reason => { if (current.transport !== direct) failed(reason); }
         });
         current.relay = relay;
         if (current !== attempt || current.transport) relay.close();
       } catch {
-        if (current.transport !== direct) failed();
+        if (current.transport !== direct) failed('Couldn’t start the encrypted relay. Reload Pool on both devices.');
       }
     }
     const lost = () => {
@@ -155,7 +167,7 @@ function poolRooms({start, receive, refresh, ready, report = () => {}}) {
     let direct;
     try {
       direct = peer.connect(prefix + code, {
-        reliable:true, serialization:'json', metadata:{ticket,relayKey:random(32)}
+        reliable:true, serialization:'json', metadata:{ticket,relayKey:random(32),broker:nextBroker}
       });
     } catch {
       return retry('Couldn’t start a connection to P1.');
@@ -190,6 +202,7 @@ function poolRooms({start, receive, refresh, ready, report = () => {}}) {
     code = room;
     retries = 0;
     joinedBefore = false;
+    nextBroker = 0;
     ticket = seat === 2 ? guestTicket(room) : null;
     controls();
     start();

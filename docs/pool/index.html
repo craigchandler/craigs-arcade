@@ -443,7 +443,7 @@
         <button class="btn-action primary" id="host">Create game</button><br>
         <input id="code" placeholder="Room code" aria-label="Room code" maxlength="160" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="join">
         <button class="btn-action" id="join">Join</button>
-        <small>Typing all 8 characters joins a new rack. Only share codes with people you trust. PeerJS connects the devices. If direct play fails, Pool tries an encrypted relay via Mosquitto.</small>
+        <small>Typing all 8 characters joins a new rack. Only share codes with people you trust. PeerJS connects the devices. If direct play fails, Pool tries an encrypted relay via Mosquitto or EMQX.</small>
       </div>
       <div id="room" hidden>
         <strong id="roomCode"></strong>
@@ -551,7 +551,7 @@
 </div>
 
 <script src="peerjs.min.js"></script>
-<script src="rooms.js?v=3"></script>
+<script src="rooms.js?v=4"></script>
 <script>
 (() => {
   const canvas = document.getElementById('game');
@@ -2268,7 +2268,7 @@
     document.getElementById('connectionRoom').textContent = room + count;
     const titles = {
       connecting: 'Connecting…', relay: 'Trying the relay…', retrying: 'Reconnecting…',
-      failed: 'Couldn’t connect', waiting: 'Waiting for P2', connected: 'Connected as P' + seat
+      failed: 'Couldn’t connect', waiting: 'Connection interrupted', connected: 'Connected as P' + seat
     };
     document.getElementById('connectionTitle').textContent = titles[phase];
     const turn = seat === currentPlayer ? 'It’s your turn.' : 'Waiting for P' + currentPlayer + ' to shoot.';
