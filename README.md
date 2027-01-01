@@ -10,14 +10,20 @@ A little collection of mobile browser games I made for my kids and me. AI genera
 | [Railshift](https://play.craigchandler.xyz/railshift/) | 1 | Clear the red engine’s path through 40 South Australian rail yards. |
 | [Southbound](https://play.craigchandler.xyz/southbound/) | 1 | Dispatch trucks, balance cash and deliver orders across 20 freight jobs. |
 | [Turbo Tide](https://play.craigchandler.xyz/turbo-tide/) | 1 | Steer a jet ski past rocks, jump ramps and collect six bolts for a turbo boost. |
-| [Pocket Golf](https://play.craigchandler.xyz/pocket-golf/) | 1–4 | Drag back and release to putt through 18 island holes. Play solo or pass the device after each shot. |
+| [Pocket Golf](https://play.craigchandler.xyz/pocket-golf/) | 1–4 | Putt through 18 island holes solo, pass one device around or invite up to three friends online. |
 | [Last Light](https://play.craigchandler.xyz/last-light/) | 1 | Build and upgrade towers to repel alien ships across twelve city districts through 12 waves each. |
 | [Beyond the Map](https://play.craigchandler.xyz/beyond-the-map/) | 1 | Explore six shifting biomes, dash past monsters and bring lost seals back to camp before supplies run out. |
 | [Block Bloom](https://play.craigchandler.xyz/block-bloom/) | 1 | Fit pieces on an 8×8 board and clear rows and columns. |
 
-Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Beyond the Map saves upgrades and discoveries between expeditions. Block Bloom remembers your best score. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
+Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and local Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Beyond the Map saves upgrades and discoveries between expeditions. Block Bloom remembers your best score. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the games.
 
-The arcade and all game pages redirect old HTTP links on play.craigchandler.xyz to HTTPS, including bookmarks and Pool invitations. Browsers store saves and favourites separately for HTTP and HTTPS. The redirect leaves existing browser data untouched.
+The arcade and all game pages redirect old HTTP links on play.craigchandler.xyz to HTTPS, including bookmarks and invitations. Browsers store saves and favourites separately for HTTP and HTTPS. The redirect leaves existing browser data untouched.
+
+## Online Pocket Golf
+
+Tap the gold globe, choose **Create game** and share the link or eight-character room code. Friends can tap **Join** from the link or enter the code under the globe. The host counts as P1. Once a second player connects, the host can start or wait for up to four players in total. Seats lock when the round starts.
+
+Each player putts from their own device. The host keeps the score and starts each new hole once everyone has finished. Keep the host tab open. If someone disconnects, wait for the automatic retry or rejoin with the same code in the same tab. Online rounds are temporary and leave your saved local round, practice hole and records untouched.
 
 ## Online Pool
 
@@ -25,13 +31,15 @@ The default **House** rules apply online and on one device. The first red or yel
 
 Choose the table and rules, then open **Menu → Create game**. Wait for **Room ready**. Send the link or eight-character code to a friend. They can open the link and tap **Join**, or type the complete code under **Menu** to join automatically. Keep both tabs open. The connection panel shows progress and any retries. If joining fails, choose **Try again** or **Back to menu** to check the code. Once the rack has synced, both players see their seat number and can tap **View table**. P1 breaks, resolves shots and starts rematches. If the connection drops, P2 retries automatically. Reloading P1 ends the room.
 
-Pool uses PeerJS 1.5.5 for introductions and tries direct WebRTC first. Only share invitations with people you trust. A direct connection may expose network addresses to the other player.
+## How online play connects
 
-If the devices find each other but cannot connect directly within seven seconds, Pool tries an encrypted WebSocket relay via [Eclipse Mosquitto](https://test.mosquitto.org/) using MQTT.js 5.18.1. If that relay fails, the next attempt switches both players to [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker). Both devices need the updated game.
+Pool and Pocket Golf use PeerJS 1.5.5 for introductions and try direct WebRTC first. Only share invitations with people you trust. A direct connection may expose network addresses to the other player.
 
-Use HTTPS to load Pool so the browser can verify the game files. If the browser lacks the Web Crypto API for hashing and encryption, Pool loads a local copy of the same algorithms from Noble (ciphers 2.5.0 and hashes 2.5.1). Message encryption alone cannot protect the page from tampering over HTTP.
+If the devices find each other but cannot connect directly within seven seconds, each game tries an encrypted WebSocket relay via [Eclipse Mosquitto](https://test.mosquitto.org/) using MQTT.js 5.18.1. If that relay fails, the next attempt switches both players to [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker). Both devices need the updated game.
 
-The guest supplies a fresh random secret in the PeerJS offer. The relay gets a derived topic and AES-GCM encrypted messages with retention disabled. The room code stays off the broker. The public services can see connection metadata and may be unavailable. If the room service or relay is blocked, choose **Leave game** to play locally.
+Use HTTPS to load the games so the browser can verify the game files. If the browser lacks the Web Crypto API for hashing and encryption, the game loads a local copy of the same algorithms from Noble (ciphers 2.5.0 and hashes 2.5.1). Message encryption alone cannot protect the page from tampering over HTTP.
+
+Each guest supplies a fresh random secret in the PeerJS offer. The relay gets a derived topic and AES-GCM encrypted messages with retention disabled. The room code stays off the broker. The public services can see connection metadata and may be unavailable. If the room service or relay is blocked, choose **Leave game** to play locally.
 
 ## Run locally
 

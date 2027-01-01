@@ -10,6 +10,7 @@
 <link rel="manifest" href="../manifest.webmanifest">
 <link rel="preload" href="../assets/dm-700.woff" as="font" type="font/woff" crossorigin>
 <link rel="stylesheet" href="golf.css">
+<script defer src="../pool/peerjs.min.js"></script>
 <script type="module" src="game.mjs"></script>
 </head>
 <body>
@@ -47,6 +48,10 @@
     <div><small>Strokes</small><span id="strokes"></span></div>
   </div>
   <nav>
+    <button class="panel" id="online" aria-label="Play online" title="Play online">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><g stroke="currentColor" stroke-width="1.9" fill="none"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.3" ry="9.5"/><path d="M3 9h18M3 15h18"/></g></svg>
+      <span>Online</span>
+    </button>
     <button class="panel square" id="sound" aria-label="Mute sound" title="Mute sound"><svg><use href="#volume"/></svg></button>
     <button class="panel square" id="pause" aria-label="Pause" title="Pause"><svg><use href="#pause-icon"/></svg></button>
   </nav>
@@ -67,6 +72,32 @@
   <div id="content"></div>
   <p id="storage" hidden>Storage unavailable. This game will only last until you leave.</p>
   <a href="../">Back to arcade</a>
+</dialog>
+<dialog id="network" class="panel" aria-labelledby="onlineTitle">
+  <button id="closeRoom" aria-label="Close">×</button>
+  <h2 id="onlineTitle">Play online</h2>
+  <p id="roomStatus" role="status" aria-live="polite">2–4 players · 18 holes</p>
+  <div id="lobby">
+    <button id="host" class="primary">Create game</button>
+    <label for="code">Join a friend</label>
+    <div class="join-row">
+      <input id="code" placeholder="Room code" maxlength="160" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="join">
+      <button id="join">Join</button>
+    </div>
+    <p>Enter all 8 characters to join automatically. Only share the code with people you trust.</p>
+    <p>Your local round and records stay saved.</p>
+  </div>
+  <div id="room" hidden>
+    <div id="inviteRow">
+      <div><small>Room code</small><strong id="roomCode"></strong></div>
+      <button id="invite">Share link</button>
+    </div>
+    <ol id="roster" aria-label="Players"></ol>
+    <p id="roomHint"></p>
+    <button id="teeOff" class="primary" hidden>Start round</button>
+    <button id="viewCourse" class="primary" hidden>View course</button>
+    <button id="leave">Leave game</button>
+  </div>
 </dialog>
 </body>
 </html>

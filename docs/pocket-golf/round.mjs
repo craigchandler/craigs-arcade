@@ -71,7 +71,7 @@ function updateLayout(r) {
 }
 
 const score = n => Number.isSafeInteger(n) && n>0;
-function validRound(r, practice) {
+export function validRound(r, practice) {
   if (!r || !Number.isInteger(r.index) || !holes[r.index] || !Array.isArray(r.players) ||
       !r.players.length || r.players.length>4 || !Number.isInteger(r.turn) || !r.players[r.turn]) return false;
   return r.players.every(p=>p && validLie(p,holes[r.index]) && Number.isSafeInteger(p.strokes) && p.strokes>=0 &&

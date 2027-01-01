@@ -1,6 +1,8 @@
 import {holes,par,step,launch,tick,gateAt,nearest} from './course.mjs';
-import {key,start,fresh,restore,settle,total,teeOff,finished,complete} from './round.mjs';
+import {key,start,fresh,restore,settle,total,teeOff,finished,complete,validRound} from './round.mjs';
 import {layout,loaded,rotation,draw,colours,holeMap} from './draw.mjs';
+import {createRoom} from './rooms.mjs';
+import {lobby} from './lobby.mjs';
 
 const $ = id=>document.getElementById(id);
 const canvas=$('play'), dialog=document.querySelector('dialog');
@@ -14,6 +16,10 @@ try { save=restore(JSON.parse(localStorage.getItem(key))); }
 catch { /* A corrupt save starts a fresh game. */ }
 
 let round,hole,shot,aim,drag,burst,time=0,accumulator=0,lastFrame=0,noticeLeft=0;
+const network=$('network');
+const room=createRoom({change:connectionChanged,receive:receiveOnline,sync:syncRound});
+let online, match=null, revision=0, waiting=false;
+const practice=()=>!match && save.practice;
 const current = ()=>round.players[round.turn];
 function store() {
   try { localStorage.setItem(key,JSON.stringify(save)); }
@@ -57,6 +63,10 @@ $('sound').onclick=()=>{
 };
 
 function hint(message='',duration=0) {
+  if (match && !message) {
+    message=!room.ready?'Reconnecting…':waiting?'Syncing score…':
+      room.seat===round.turn+1?'Your putt':'Waiting for P'+(round.turn+1);
+  }
   $('hint').querySelector('svg').style.display=message?'none':'';
   $('hint').querySelector('span').textContent=message || 'Drag back to aim';
   noticeLeft=duration;
@@ -65,10 +75,14 @@ function hud() {
   $('number').textContent=pad(round.index+1);
   $('par').textContent=hole.par;
   $('strokes').textContent=current().strokes+(shot && !shot.result?1:0);
-  $('player').textContent=round.players.length>1?'Player '+(round.turn+1):'Solo play';
+  $('player').textContent=match?'P'+(round.turn+1)+(room.seat===round.turn+1?' · You':' · Turn'):
+    round.players.length>1?'Player '+(round.turn+1):'Solo play';
+  $('players').setAttribute('aria-label',match?'Online players':'Choose players');
   $('players').style.setProperty('--ball',colours[round.turn]);
-  $('select').querySelector('small').textContent=save.practice?'Practice':'Hole';
-  $('select').title=hole.name+' · Select hole';
+  $('select').querySelector('small').textContent=practice()?'Practice':'Hole';
+  $('select').title=hole.name+(match?'':' · Select hole');
+  $('select').disabled=!!match;
+  $('select').querySelector('.down').toggleAttribute('hidden',!!match);
 }
 function resize() {
   layout(hole,round.index);
@@ -76,12 +90,12 @@ function resize() {
 }
 function begin() {
   dialog.close();
-  round=save.practice||save.round;
+  round=match?.round || save.practice || save.round;
   hole=holes[round.index];
   time=accumulator=0;
   shot=burst=null;
   cancel();
-  hint(round.index ? hole.name : '',2.2);
+  hint(!match && round.index ? hole.name : '',2.2);
   hud();
   clearGate();
   resize();
@@ -121,16 +135,110 @@ function pull(e) {
   aimAt(Math.atan2(dy,dx)+rotation(),Math.min(1,(length-5)/reach));
 }
 function shoot() {
-  if (!aim || shot) return;
+  if (!aim || !ready()) return;
   unlock();
-  shot=launch(current(),aim.angle,aim.power);
+  const putt={type:'putt',revision,time,angle:aim.angle,power:aim.power};
+  if (match) room.send(putt);
+  roll(putt);
+}
+function roll(putt) {
+  // Replay the shooter's gate and windmill phase, even on a slower device.
+  time=putt.time;
+  shot=launch(current(),putt.angle,putt.power);
   ping(930,240,.13,.065,0,'triangle');
   ping(290,100,.16,.13);
   cancel();
   hud();
   hint('Rolling…');
 }
-function ready() { return !dialog.open && !shot && !finished(round); }
+function ready() {
+  return !dialog.open && !network.open && !shot && !finished(round) &&
+    (!room.active || (match && room.ready && !waiting && room.seat===round.turn+1));
+}
+
+// The host resolves every putt. Guests send only their shot, never a score
+// or a player number. The next snapshot commits the stroke on every device.
+function syncRound(to=0) {
+  if (match && room.seat===1 && !shot)
+    room.send({type:'round',revision,time,round},to);
+}
+function startOnline() {
+  if (room.playing) {
+    if (room.seat!==1 || !room.ready || !complete(round)) return;
+  } else if (!room.start()) return;
+  match=fresh();
+  match.round=start(room.roster.length);
+  revision++;
+  waiting=false;
+  network.close();
+  begin();
+  canvas.focus({preventScroll:true});
+  syncRound();
+}
+function connectionChanged() {
+  online.update();
+  if (!room.active) {
+    if (match) {
+      match=null;
+      waiting=false;
+      revision=0;
+      begin();
+    }
+    if (room.notice && !network.open) online.show();
+    return;
+  }
+  if (!match) return;
+  if (!room.ready) {
+    cancel();
+    if (!room.roster.length) waiting=true;
+    if (!network.open) online.show();
+  }
+  if (!shot) hint();
+}
+function receiveOnline(data,from) {
+  if (from===1 && data.type==='round') {
+    if (!Number.isSafeInteger(data.revision) || data.revision<revision ||
+        !Number.isFinite(data.time) || data.time<0 || data.time>1e7 ||
+        !validRound(data.round,false) || data.round.players.length!==room.roster.length) return;
+    const first=!match;
+    const changeHole=first || data.round.index!==round.index;
+    if (first) match=fresh();
+    round=match.round=data.round;
+    hole=holes[round.index];
+    revision=data.revision;
+    time=data.time;
+    accumulator=lastFrame=0;
+    waiting=false;
+    shot=burst=null;
+    cancel();
+    if (first) network.close();
+    if (changeHole) dialog.close();
+    hud();
+    hint();
+    if (changeHole) {
+      resize();
+      canvas.focus({preventScroll:true});
+    } else paint();
+    if (finished(round)) summary();
+    else refreshCard();
+    return;
+  }
+  if (!match || shot || data.type!=='putt') return;
+  const {angle,power,time:when}=data;
+  if (data.revision!==revision || finished(round) || !room.ready ||
+      (from===1 ? round.turn+1===room.seat : round.turn+1!==from) ||
+      !Number.isFinite(angle) || !Number.isFinite(power) || power<=.045 || power>1 ||
+      !Number.isFinite(when) || when<0 || when>1e7 || !gateClear(when)) {
+    if (room.seat===1) syncRound(from);
+    return;
+  }
+  if (room.seat===1) {
+    for (let player=2;player<=room.roster.length;player++) {
+      if (player!==from) room.send({type:'putt',revision,angle,power,time:when},player);
+    }
+  }
+  roll(data);
+}
 
 // Relative pulls allow an off-centre grab or a fresh drag anywhere on the
 // course if a phone edge leaves no room behind the ball.
@@ -155,7 +263,7 @@ window.addEventListener('blur',cancel);
 window.addEventListener('resize',()=>{ cancel(); resize(); });
 document.addEventListener('visibilitychange',()=>{ cancel(); lastFrame=0; });
 window.addEventListener('keydown',e=>{
-  if (dialog.open || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (dialog.open || network.open || e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.key==='Escape') return aim||drag?cancel():menu();
   if (!ready() || drag || !['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) return;
   if (e.key===' ' && e.target instanceof HTMLButtonElement) return;
@@ -206,10 +314,24 @@ function advance() {
   if (shot.result!=='rest' && shot.wait<.7) return;
   const message=shot.result==='water'?'Splash! Ball returned':'';
   const previous=round.turn;
-  settle(save,shot);
+  if (match && room.seat!==1) {
+    waiting=true;
+    shot=null;
+    hint();
+    return;
+  }
+  settle(match || save,shot);
   shot=null;
   clearGate();
   hud();
+  if (match) {
+    revision++;
+    syncRound();
+    hint(message,message?1.4:0);
+    if (finished(round)) summary();
+    else refreshCard();
+    return;
+  }
   store();
   if (finished(round)) return summary();
   if (previous!==round.turn) hint('Player '+(round.turn+1)+' to putt',1.65);
@@ -225,7 +347,7 @@ function frame(now) {
     return;
   }
   lastFrame=now;
-  if (!dialog.open && !document.hidden) {
+  if ((match || (!dialog.open && !network.open)) && !document.hidden) {
     accumulator+=Math.min(.1,dt);
     while (accumulator>=step) {
       advance();
@@ -263,8 +385,17 @@ function resume() {
 function change() { store(); begin(); }
 function leavePractice() { save.practice=null; change(); }
 function menu() {
+  if (match) {
+    panel('Online round','<h3>You are P'+room.seat+' · '+hole.name+'</h3><p>Play continues while this menu is open.</p>');
+    action('View course',resume,'primary');
+    action('Players and connection',online.show);
+    action('Scorecard',()=>scores(menu));
+    action('How to play',help);
+    return;
+  }
   panel('Paused','<h3>'+hole.name+' · Par '+hole.par+'</h3>');
   action('Resume',resume,'primary');
+  action('Play online · 2–4 players',online.show);
   if (save.practice) action('Return to round',leavePractice);
   action('New round',()=>setup(menu));
   action('Select hole',()=>select(menu));
@@ -278,7 +409,8 @@ function help() {
     <p>The dots show your starting direction. Use the power meter to judge distance. Ease off if the ball rolls over the cup.</p>
     <p>Bank off the rails or bounce off a life ring. Time your shot to clear the gates and windmill. Arrows on the turf point downhill.</p>
     <p>Sand slows the ball. Follow the gold ramps to jump water. A splash costs the shot and returns the ball. Enter a tunnel where the arrows point in and exit through its matching colour.</p>
-    <p>Pass the device after each shot. Finished players sit out until the next hole. Fewest strokes wins.</p>
+    <p>Take turns after each shot. Finished players sit out until the next hole. Fewest strokes wins.</p>
+    <p>Online, the host can start with 2–4 players and starts each new hole. Keep the host tab open for the whole round.</p>
     <p>Keyboard players can aim with left and right, set power with up and down, and putt with Space.</p>`,menu);
   action('Resume',resume,'primary');
 }
@@ -301,6 +433,7 @@ function setup(back) {
     save.round=start(count);
     leavePractice();
   },'primary');
+  action('Play online · 2–4 players',online.show);
   if (save.practice) action('Return to round',leavePractice);
 }
 function select(back) {
@@ -323,9 +456,13 @@ function records(back) {
     holes.map((h,i)=>'<tr><td>'+pad(i+1)+'</td><td>'+h.name+'</td><td>'+h.par+'</td><td class="good">'+(save.best[i]||'—')+'</td></tr>').join('')+'</table>',back);
   action('Back',back);
 }
+function refreshCard() {
+  if (dialog.open && $('title').textContent==='Scorecard') scores(resume);
+}
 function scores(back) {
   const {players,index}=round;
-  const ids=players.map((_,i)=>'<th style="color:'+colours[i]+'">P'+(i+1)+'</th>').join('');
+  const ids=players.map((_,i)=>'<th style="color:'+colours[i]+'">'+
+    (match && room.seat===i+1?'You':'P'+(i+1))+'</th>').join('');
   const rows=holes.map((h,i)=>{
     const cells=players.map(p=>{
       const value=p.scores[i];
@@ -339,14 +476,14 @@ function scores(back) {
     const played=p.scores.reduce((n,v,i)=>v?n+holes[i].par:n,0);
     return '<td>'+strokes+'<br>'+relative(strokes-played)+'</td>';
   }).join('');
-  panel('Scorecard',(save.practice?'<h3>Practice</h3>':'')+'<table><tr><th>Hole</th><th>Par</th>'+ids+'</tr>'+
-    (save.practice?rows[index]:rows.join(''))+'<tr><th>Total</th><th>'+(save.practice?hole.par:par)+'</th>'+totals+
+  panel('Scorecard',(practice()?'<h3>Practice</h3>':'')+'<table><tr><th>Hole</th><th>Par</th>'+ids+'</tr>'+
+    (practice()?rows[index]:rows.join(''))+'<tr><th>Total</th><th>'+(practice()?hole.par:par)+'</th>'+totals+
     '</tr></table><p>* In play. Totals count completed holes.</p>',back);
   action('Course records',()=>records(()=>scores(back)));
   action('Back',back,'primary');
 }
 function summary() {
-  const end=!save.practice && complete(round);
+  const end=!practice() && complete(round);
   const {players,index}=round;
   const solo=players.length===1;
   const winner=Math.min(...players.map(p=>total(p.scores)));
@@ -358,8 +495,21 @@ function summary() {
     const strokes=end?total(p.scores):p.strokes;
     return '<div>'+(solo?'':'Player '+(i+1)+' · ')+strokes+(strokes===1?' stroke':' strokes')+' ('+relative(strokes-(end?par:hole.par))+')</div>';
   }).join('');
-  if (end) result+='<p>Course record · '+save.course+' strokes</p>';
+  if (end && !match) result+='<p>Course record · '+save.course+' strokes</p>';
+  if (match && room.seat!==1) result+='<p>Waiting for the host to '+(end?'start a new round':'start the next hole')+'.</p>';
   panel(title,result,null);
+  if (match) {
+    if (room.seat===1) action(end?'Play again':'Next hole',end?startOnline:()=>{
+      if (!room.ready) return online.show();
+      teeOff(round,index+1);
+      revision++;
+      begin();
+      syncRound();
+    },'primary');
+    action('Scorecard',()=>scores(summary));
+    action('Online room',online.show);
+    return;
+  }
   if (save.practice) {
     action('Practise again',()=>{save.practice=start(players.length,index);change();},'primary');
     action('Select hole',()=>select(summary));
@@ -370,10 +520,15 @@ function summary() {
 }
 $('select').onclick=()=>select(resume);
 $('pause').onclick=menu;
-$('players').onclick=()=>setup(resume);
+$('players').onclick=()=>match?online.show():setup(resume);
 $('scores').onclick=()=>scores(resume);
 showSound();
 begin();
+online=lobby(room,{
+  start:startOnline,
+  open() { cancel(); dialog.close(); },
+  close() { lastFrame=0; if (finished(round)) summary(); }
+});
 Promise.allSettled([loaded,document.fonts.ready]).then(resize);
 requestAnimationFrame(frame);
 if ('serviceWorker' in navigator && window.isSecureContext)
