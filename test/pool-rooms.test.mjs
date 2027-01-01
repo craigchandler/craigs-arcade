@@ -16,7 +16,7 @@ function channel(ticket) {
 }
 
 function client(hash='') {
-  const elements = {}, timers = new Map(), peers = [];
+  const elements = {}, timers = new Map(), peers = [], reports = [];
   const el = id => elements[id] ??= {classList:{add(){},remove(){}},blur(){}};
   class Peer extends EventEmitter {
     constructor(id) { super(); this.id = id; peers.push(this); }
@@ -35,14 +35,14 @@ function client(hash='') {
     clearTimeout(fn) { timers.delete(fn); }
   });
   const rooms = create({
-    start(){}, refresh(){},
+    start(){}, refresh(){}, report(info){ reports.push(info); },
     ready(){ if (rooms.seat === 1) rooms.send({type:'table'}); },
     receive(data){ if (data.type === 'table') rooms.synced(); }
   });
   function tick(ms) {
     for (const [fn,delay] of [...timers]) if (delay === ms && timers.delete(fn)) fn();
   }
-  return {rooms, el, peers, tick};
+  return {rooms, el, peers, tick, reports};
 }
 
 test('a room advertises only after registration and admits a fresh guest after an unsuccessful attempt', () => {
@@ -79,7 +79,7 @@ test('a room advertises only after registration and admits a fresh guest after a
 });
 
 test('typing or pasting an entire code joins once and waits for the first table', () => {
-  const {rooms,el,peers,tick} = client();
+  const {rooms,el,peers,tick,reports} = client();
   const field = el('code');
   field.value = 'abc';
   field.oninput();
@@ -89,6 +89,8 @@ test('typing or pasting an entire code joins once and waits for the first table'
   field.oninput();
   tick(400);
   assert.equal(peers.length,1);
+  assert.equal(reports.at(-1).phase,'connecting');
+  assert.equal(reports.at(-1).code,'ABCDEF23');
   peers[0].online();
   assert.ok(peers[0].target.endsWith('ABCDEF23'));
   const link = peers[0].link;
@@ -96,6 +98,8 @@ test('typing or pasting an entire code joins once and waits for the first table'
   assert.equal(rooms.allowed(2),false);
   link.emit('data',{type:'table'});
   assert.deepEqual(link.sent,['joined']);
+  assert.equal(reports.at(-1).phase,'connected');
+  assert.equal(reports.at(-1).seat,2);
   assert.ok(rooms.connected && rooms.allowed(2));
   assert.equal(rooms.allowed(1),false);
   rooms.send({type:'shot'});
@@ -116,4 +120,47 @@ test('a link needs a tap, and leaving cancels retries for a missing room', () =>
   tick(3000);
   assert.equal(peers.length,1);
   assert.equal(el('lobby').hidden,false);
+});
+
+test('joining reports each attempt and keeps a failure visible until a new action', () => {
+  const {rooms,el,peers,tick,reports} = client('#room=ABCDEF23');
+  el('join').onclick();
+  assert.equal(reports.at(-1).phase,'connecting');
+  peers[0].online();
+  for (let attempt=1; attempt<=3; attempt++) {
+    assert.equal(reports.at(-1).attempt,attempt);
+    peers[0].emit('error',{type:'peer-unavailable'});
+    if (attempt<3) assert.equal(reports.at(-1).phase,'retrying');
+    tick(3000);
+  }
+  const failure = reports.at(-1);
+  assert.equal(failure.phase,'failed');
+  assert.equal(failure.seat,2);
+  assert.equal(failure.code,'ABCDEF23');
+  assert.match(failure.text,/Room not found/);
+  assert.equal(rooms.seat,0);
+  tick(18000);
+  tick(27000);
+  assert.equal(reports.at(-1),failure);
+  el('join').onclick();
+  assert.equal(reports.at(-1).phase,'connecting');
+  assert.equal(reports.at(-1).attempt,1);
+});
+
+test('host gets feedback for registration timeouts and failed table sync', () => {
+  const {el,peers,tick,reports} = client();
+  el('host').onclick();
+  tick(18000);
+  assert.equal(reports.at(-1).phase,'failed');
+  assert.match(reports.at(-1).text,/did not respond/);
+  el('host').onclick();
+  peers[1].online();
+  assert.equal(reports.at(-1).phase,'ready');
+  const other = channel('D'.repeat(24));
+  peers[1].emit('connection',other);
+  other.emit('open');
+  assert.equal(reports.at(-1).phase,'connecting');
+  tick(27000);
+  assert.equal(reports.at(-1).phase,'waiting');
+  assert.match(reports.at(-1).text,/sync/);
 });

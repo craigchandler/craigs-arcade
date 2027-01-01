@@ -353,6 +353,34 @@
 .to-arcade:focus-visible {outline:3px solid #e19031;outline-offset:2px}
 .to-arcade:hover {filter:brightness(1.14)}
 .to-arcade {background:#253343;color:#f7f9ff;border-color:#4b5866;flex-shrink:0} .modal .to-arcade{margin-top:10px} .drawer {padding-bottom: max(16px, env(safe-area-inset-bottom))}
+  #connectionDialog {
+    padding:22px; margin:auto; width:min(350px, calc(100vw - 32px));
+    max-height:calc(100dvh - 24px); overflow:auto; color:var(--text);
+    background:#121d26; border:1px solid #42515c; border-radius:20px;
+    box-shadow:0 15px 60px #0009; text-align:center;
+  }
+  #connectionDialog::backdrop { background:#03090dba; }
+  #connectionDialog h2 { margin:12px 0 6px; font-size:22px; }
+  #connectionRoom { font-size:14px; font-weight:650; letter-spacing:1px; color:#b8cbd9; }
+  #connectionDetail { font-size:16px; line-height:1.4; color:#d5e1eb; margin:8px 0 18px; }
+  #connectionIcon {
+    margin:0 auto 12px; width:36px; height:36px; border-radius:50%;
+    display:grid; place-items:center; font-size:23px; font-weight:800;
+    background:#492c27; color:#ffbf9d;
+  }
+  #connectionIcon.busy {
+    background:none; border:4px solid #344b56; border-top-color:#6cf2b1;
+    animation:connecting 1s linear infinite;
+  }
+  #connectionIcon.ok { background:#163e32; color:#81efb3; }
+  @keyframes connecting { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion:reduce) { #connectionIcon.busy { animation:none; } }
+  .connection-actions { display:flex; gap:8px; flex-wrap:wrap; }
+  .connection-actions button { flex:1 0 auto; min-height:46px; font-size:15px; }
+  @media(max-height:360px) {
+    #connectionDialog { padding:14px; }
+    #connectionIcon { display:inline-grid; margin:0 8px 0 0; vertical-align:middle; }
+  }
   #online { border-bottom:1px solid var(--panel-border); padding-bottom:12px; }
   #online .btn-action { font-size:14px; }
   #host { width:100%; }
@@ -500,6 +528,19 @@
   <button class="btn-action primary" id="newRackBtn">New Rack</button>
 </div>
 
+<dialog id="connectionDialog" aria-labelledby="connectionTitle" aria-describedby="connectionDetail">
+  <div id="connectionIcon" aria-hidden="true"></div>
+  <span id="connectionRoom"></span>
+  <div role="status" aria-live="polite" aria-atomic="true">
+    <h2 id="connectionTitle"></h2>
+    <p id="connectionDetail"></p>
+  </div>
+  <div class="connection-actions">
+    <button class="btn-action" id="connectionBack">Cancel</button>
+    <button class="btn-action primary" id="connectionNext" hidden>Try again</button>
+  </div>
+</dialog>
+
 <div class="modal-bg" id="winModal">
   <div class="modal">
     <h2 id="winTitle">Player 1 Wins!</h2>
@@ -510,7 +551,7 @@
 </div>
 
 <script src="peerjs.min.js"></script>
-<script src="rooms.js"></script>
+<script src="rooms.js?v=3"></script>
 <script>
 (() => {
   const canvas = document.getElementById('game');
@@ -859,7 +900,7 @@
     cancelDrag();
     resetSpin();
     updateHUD();
-    showToast(isFirst8Active() ? 'Break: Hit the 8-ball first!' : 'Break shot! Hold cue ball & pull back');
+    if (!rooms.seat && !connectionDialog.open) showToast(isFirst8Active() ? 'Break: Hit the 8-ball first!' : 'Break shot! Hold cue ball & pull back');
   }
 
   function isFirst8Active() {
@@ -2202,12 +2243,61 @@
     }
   }
 
+  const connectionDialog = document.getElementById('connectionDialog');
+  const connectionBack = document.getElementById('connectionBack');
+  const connectionNext = document.getElementById('connectionNext');
+  connectionDialog.oncancel = event => {
+    event.preventDefault();
+    (connectionBack.hidden ? connectionNext : connectionBack).click();
+  };
+
+  function showConnection({phase, text, seat, code, attempt}) {
+    if (phase === 'idle' || phase === 'ready') {
+      if (connectionDialog.open) connectionDialog.close();
+      if (phase === 'ready') drawer.scrollTop = 0;
+      return;
+    }
+    const success = phase === 'connected';
+    const failed = phase === 'failed';
+    const busy = !success && !failed && phase !== 'waiting';
+    const icon = document.getElementById('connectionIcon');
+    icon.className = busy ? 'busy' : success ? 'ok' : '';
+    icon.textContent = busy ? '' : success ? '✓' : '!';
+    const room = code && (seat === 2 || success || phase === 'waiting') ? 'Room ' + code : 'Online pool';
+    const count = busy && seat === 2 && attempt ? ' · Attempt ' + attempt + ' of 3' : '';
+    document.getElementById('connectionRoom').textContent = room + count;
+    const titles = {
+      connecting: 'Connecting…', relay: 'Trying the relay…', retrying: 'Reconnecting…',
+      failed: 'Couldn’t connect', waiting: 'Waiting for P2', connected: 'Connected as P' + seat
+    };
+    document.getElementById('connectionTitle').textContent = titles[phase];
+    const turn = seat === currentPlayer ? 'It’s your turn.' : 'Waiting for P' + currentPlayer + ' to shoot.';
+    document.getElementById('connectionDetail').textContent = success
+      ? (isBreak ? seat === 1 ? 'P2 has joined. You break first.' : 'P1 breaks first. You’ll see their shot on the table.' : turn)
+      : text;
+    connectionBack.hidden = success;
+    connectionBack.textContent = busy ? 'Cancel' : 'Back to menu';
+    connectionBack.onclick = () => {
+      if (busy) rooms.leave();
+      if (connectionDialog.open) connectionDialog.close();
+      drawer.classList.add('open');
+      drawer.scrollTop = 0;
+    };
+    connectionNext.hidden = !success && !(failed && code);
+    connectionNext.textContent = success ? 'View table' : 'Try again';
+    connectionNext.onclick = () => {
+      if (success) connectionDialog.close();
+      else document.getElementById(seat === 1 ? 'host' : 'join').click();
+    };
+    if (!connectionDialog.open) connectionDialog.showModal();
+  }
+
   const rooms = poolRooms({
     start() {
       document.getElementById('winModal').classList.remove('open');
       createRack();
     },
-    receive:receiveAction, ready:syncTable, notify:showToast,
+    receive:receiveAction, ready:syncTable, report:showConnection,
     refresh() { cancelDrag(); updateHUD(); computeView(); }
   });
   window.addEventListener('resize', () => { cancelDrag(); computeView(); });

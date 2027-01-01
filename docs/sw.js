@@ -45,8 +45,10 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET' || !req.url.startsWith(root) || req.headers.has('range')) return;
   const target = new URL(req.url);
+  // Versioned Pool requests and the offline catalogue share one cache entry.
+  if (target.href === url('pool/rooms.js?v=3')) target.search = '';
   if (target.search || target.pathname.includes('/cdn-cgi/')) return;
-  const key = req.url.replace(/\/index\.html$/, '/');
+  const key = target.href.replace(/\/index\.html$/, '/');
   const isCatalogue = key === url('games.json');
   const cache = caches.open(VERSION);
   const network = fetch(req);

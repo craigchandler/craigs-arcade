@@ -18,7 +18,7 @@ Save the arcade to your home screen for quick access. Favourites, Railshift move
 
 ## Online Pool
 
-Choose the table and rules, then open **Menu → Create game**. Wait for **Room ready**. Send the link or eight-character code to a friend. They can open the link and tap **Join**, or type the complete code under **Menu** to join automatically. Keep both tabs open. The table shows **Connected** and each player’s seat once the rack has synced. P1 breaks, resolves shots and starts rematches. If the connection drops, P2 retries automatically. Reloading P1 ends the room.
+Choose the table and rules, then open **Menu → Create game**. Wait for **Room ready**. Send the link or eight-character code to a friend. They can open the link and tap **Join**, or type the complete code under **Menu** to join automatically. Keep both tabs open. The connection panel shows progress and any retries. If joining fails, choose **Try again** or **Back to menu** to check the code. Once the rack has synced, both players see their seat number and can tap **View table**. P1 breaks, resolves shots and starts rematches. If the connection drops, P2 retries automatically. Reloading P1 ends the room.
 
 Pool uses PeerJS 1.5.5 for introductions and tries direct WebRTC first. Only share invitations with people you trust. A direct connection may expose network addresses to the other player.
 

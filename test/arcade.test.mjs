@@ -115,6 +115,9 @@ for (const base of ['https://play.craigchandler.xyz/', 'https://craigchandler.gi
       paths.push(folder, folder+'index.html');
       for (const file of [game.cover, ...(game.assets || [])].filter(Boolean)) paths.push(folder + file);
     }
+    const script = read('pool/index.html').toString().match(/src="(rooms\.js\?v=\d+)"/)[1];
+    const roomResponse = await dispatch('fetch','pool/'+script);
+    assert.deepEqual(Buffer.from(await roomResponse.arrayBuffer()),read('pool/rooms.js'));
     for (const path of paths) {
       const response = await dispatch('fetch', path);
       assert.ok(response?.ok, path);
