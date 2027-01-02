@@ -15,10 +15,11 @@ A little collection of mobile browser games for my kids and me. AI generated the
 | [Beyond the Map](https://play.craigchandler.xyz/beyond-the-map/) | 1 | Explore six shifting biomes, dash past monsters and bring lost seals back to camp before supplies run out. |
 | [Block Bloom](https://play.craigchandler.xyz/block-bloom/) | 1–2 | Clear lines on an 8×8 board solo or invite a friend to Classic Duel or Battle Mode. |
 | [NetHack Lantern](https://nethack.craigchandler.xyz/) | 1 | Explore the Dungeons of Doom with a loyal pet. Opens on a separate site and needs internet access. |
+| [Cryptfall](https://play.craigchandler.xyz/cryptfall/) | 1 | Play three cards per room, reforge weapons and survive a 44-card dungeon in this solitaire game. |
 
 Search by title or category, tap a heart to save a favourite, then use **Surprise me** to play a random game from the visible selection. When offline, external cards still show their covers and hearts. **Internet required** replaces **Play** and Surprise me skips those games.
 
-Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and local Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Beyond the Map saves upgrades and discoveries between expeditions. Block Bloom remembers your best solo score. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the local games and all covers.
+Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and local Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Beyond the Map saves upgrades and discoveries between expeditions. Block Bloom remembers your best solo score. Cryptfall saves your current run and undo history. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the local games and all covers.
 
 The arcade and all game pages redirect old HTTP links on play.craigchandler.xyz to HTTPS, including bookmarks and invitations. Browsers store saves and favourites separately for HTTP and HTTPS. The redirect leaves existing browser data untouched.
 

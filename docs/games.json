@@ -72,5 +72,13 @@
     "url": "https://nethack.craigchandler.xyz/",
     "openInNewTab": true,
     "cover": "cover.webp"
+  },
+  {
+    "id": "cryptfall",
+    "title": "Cryptfall",
+    "category": "Solitaire",
+    "players": 1,
+    "cover": "cover.webp",
+    "assets": ["game.css", "game.mjs", "dungeon.mjs", "cinzel.ttf", "back.webp", "raven.webp", "dragon.webp", "beasts.webp", "court.webp", "crypt.webp", "relics.webp"]
   }
 ]
