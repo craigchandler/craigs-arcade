@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createMatch,readyUp,handFor,move,validMatch,attackSize} from '../docs/block-bloom/match.mjs'
+import {createMatch,GuestMoves,readyUp,handFor,move,validMatch,attackSize} from '../docs/block-bloom/match.mjs'
 import {fit,lines,piece,settle} from '../docs/block-bloom/rules.mjs'
 
 function start(m=createMatch('classic',false),seed=25){
@@ -173,4 +173,92 @@ test('a blocker can end the game on arrival, even against a higher-scoring oppon
  assert.equal(other.out,true)
  assert.equal(m.winner,0)
  assert.equal(m.phase,'result')
+})
+
+test('P2 can finish a tray before any replies without altering the host board',()=>{
+ const host=start(createMatch('classic',false),31)
+ const before=structuredClone(host)
+ const guest=new GuestMoves()
+ const commands=[{slot:1,anchor:0},{slot:2,anchor:1},{slot:0,anchor:3}].map((drop,turn)=>({...drop,turn,round:1}))
+ for(const command of commands)assert.ok(guest.predict(host,command))
+ assert.deepEqual(host,before)
+ const expected=structuredClone(guest.view.players[1])
+ assert.equal(expected.moves,3)
+ assert.equal(expected.mask,7)
+ const next=handFor(guest.view,1)
+ play(host,0)
+ guest.sync(host,false)
+ assert.deepEqual(guest.view.players[1],expected)
+ for(const command of commands){
+  assert.ok(move(host,1,command))
+  guest.sync(host,true)
+  assert.deepEqual((guest.view||host).players[1],expected)
+  assert.deepEqual(handFor(guest.view||host,1),next)
+ }
+ assert.equal(guest.view,null)
+ assert.deepEqual(host.players[1],expected)
+})
+
+test('a predicted double clear scores once and sends blockers only after validation',()=>{
+ const host=start(createMatch('battle',false),31)
+ const guest=new GuestMoves()
+ const grid=host.players[1].grid
+ grid.fill(4,0,7)
+ grid.fill(4,8,15)
+ const command={round:1,turn:0,slot:2,anchor:7}
+ const event=guest.predict(host,command)
+ assert.equal(event.result.earned,42)
+ assert.equal(guest.view.players[1].score,42)
+ assert.deepEqual(event.added,[])
+ assert.equal(host.players[1].score,0)
+ assert.ok(host.players[0].grid.every(v=>!v))
+ assert.equal(move(host,1,command).added.length,1)
+ guest.sync(host,true)
+ assert.equal(host.players[1].score,42)
+ assert.equal(guest.view,null)
+})
+
+test('a simultaneous blocker cancels conflicting predictions, and late rejections spare the retry',()=>{
+ const host=start(createMatch('battle',false),31)
+ const guest=new GuestMoves()
+ host.players[0].grid.fill(4,0,7)
+ host.players[0].grid.fill(4,8,15)
+ const attack={round:1,turn:0,slot:2,anchor:7}
+ const target=move(structuredClone(host),0,attack).added[0]
+ const first={round:1,turn:0,slot:1,anchor:target}
+ const second={round:1,turn:1,slot:2,anchor:2}
+ assert.ok(guest.predict(host,first))
+ assert.ok(guest.predict(host,second))
+ move(host,0,attack)
+ guest.sync(host,false)
+ assert.deepEqual(guest.view.players[1],host.players[1])
+ assert.equal(guest.view.players[1].grid[target],6)
+ const retry={round:1,turn:0,slot:1,anchor:3}
+ assert.ok(guest.predict(host,retry))
+ for(const command of [first,second]){
+  assert.equal(move(host,1,command),null)
+  guest.sync(host,true)
+  assert.equal(guest.view.players[1].moves,1)
+  assert.ok(guest.view.players[1].grid[3])
+ }
+ assert.ok(move(host,1,retry))
+ guest.sync(host,true)
+ assert.equal(guest.view,null)
+ assert.equal(host.players[1].score,1)
+})
+
+test('reconnection, a new round and a confirmed result discard speculative moves',()=>{
+ const host=start(createMatch('battle',false),31)
+ const guest=new GuestMoves()
+ const command={round:1,turn:0,slot:1,anchor:0}
+ assert.ok(guest.predict(host,command))
+ guest.clear()
+ assert.equal(guest.view,null)
+ assert.ok(guest.predict(host,command))
+ guest.sync({...host,round:2},false)
+ assert.equal(guest.view,null)
+ assert.ok(guest.predict(host,command))
+ guest.sync({...host,phase:'result',winner:0},false)
+ assert.equal(guest.view,null)
+ assert.equal(host.players[1].score,0)
 })

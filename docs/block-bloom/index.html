@@ -233,10 +233,7 @@ function celebrate({removed,count,linePoints,bonus,origin,earned}){
 function place(ids){
  if(!ids||over)return
  if(solo){
-  if(online.canMove()){
-   paint(ids)
-   online.play(selected,ids[0])
-  }
+  if(online.canMove())online.play(selected,ids[0])
   return
  }
  const result=settle(grid,hand[selected].c,ids)
@@ -276,6 +273,7 @@ function target(e,gesture){
  return {x:left+col*step,y:top+row*step,ids:fit(p,col,row)}
 }
 function previewDrag(e){
+ drag.pointer={clientX:e.clientX,clientY:e.clientY,pointerType:e.pointerType}
  tray.classList.add('dragging')
  const {x,y,ids}=target(e,drag)
  // Use the actual board cells for a valid drop. Only the free or blocked
@@ -333,6 +331,19 @@ start()
 // Keep the solo board and high score separate from temporary online rounds.
 const online=attachOnline({
  display(player,pieces,localEvent,added){
+  // An incoming attack needn't knock a piece out of either player's hand.
+  // Refresh the drop target, including a newly blocked square, in place.
+  if(added.length&&selected!==null&&!player.out&&player.score===score&&
+     player.grid.every((c,i)=>c===grid[i]||(!grid[i]&&c===6))){
+   grid=player.grid.slice()
+   paint()
+   tiles.forEach((tile,i)=>tile.classList.toggle('hit',added.includes(i)))
+   if(drag?.pointer){
+    drag.ids=null
+    previewDrag(drag.pointer)
+   }
+   return
+  }
   cancelDrag()
   if(!solo)solo={grid,hand,score,over}
   grid=player.grid.slice()

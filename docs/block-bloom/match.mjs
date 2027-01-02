@@ -77,9 +77,9 @@ function finishIfNeeded(match){
  if(match.winner!==-1)match.wins[match.winner]++
 }
 
-// The host accepts a tray slot and the first occupied square of the shape.
-// Never trust a player's proposed cells, score, damage or win.
-export function move(match,seat,{round,turn,slot,anchor}){
+// Both devices use identical legality, scoring and tray rules. Only the host
+// resolves the effects on the other board and declares a round result.
+function place(match,seat,{round,turn,slot,anchor}){
  const me=match.players[seat]
  if(match.phase!=='playing'||round!==match.round||!me||me.out||turn!==me.moves||
     !Number.isInteger(slot)||slot<0||slot>2||!Number.isInteger(anchor)||anchor<0||anchor>=64)return null
@@ -93,12 +93,57 @@ export function move(match,seat,{round,turn,slot,anchor}){
  me.moves++
  me.mask=(me.mask&~(1<<slot))||7
  me.out=stuck(me.grid,handFor(match,seat))
+ return result
+}
+
+export function move(match,seat,command){
+ const result=place(match,seat,command)
+ if(!result)return null
+ const me=match.players[seat]
  const amount=match.mode==='battle'?attackSize(result.count):0
  const rival=match.players[1-seat]
  const added=amount?attack(rival.grid,amount,stream(match.seed^Math.imul(me.moves,0x85ebca6b)^seat)):[]
  if(added.length)rival.out=stuck(rival.grid,handFor(match,1-seat))
  finishIfNeeded(match)
  return {seat,result,added}
+}
+
+// Each guest move gets one ordered reply on both WebRTC and the relay.
+// Host moves also send snapshots, but never acknowledge a guest move.
+export class GuestMoves {
+ pending=[]
+ view=null
+
+ clear(){
+  this.pending.length=0
+  this.view=null
+ }
+
+ copy(state){
+  const guest=state.players[1]
+  return {...state,players:[state.players[0],{...guest,grid:guest.grid.slice()}]}
+ }
+
+ predict(state,command){
+  const view=this.view||this.copy(state)
+  const result=place(view,1,command)
+  if(!result)return null
+  this.pending.push(command)
+  this.view=view
+  return {seat:1,result,added:[]}
+ }
+
+ sync(state,ack){
+  if(state.phase!=='playing'||this.view?.round!==state.round){
+   this.clear()
+   return
+  }
+  if(ack)this.pending.shift()
+  this.view=this.pending.length?this.copy(state):null
+  // A blocker may invalidate a drop. Skip illegal moves, including dependent
+  // turns, but keep their places in the queue until their replies arrive.
+  for(const command of this.pending)place(this.view,1,command)
+ }
 }
 
 export function validMatch(m){

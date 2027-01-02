@@ -1,5 +1,5 @@
 import {createRoom,normalise,validCode} from '../pocket-golf/rooms.mjs?v=2'
-import {createMatch,handFor,move,readyUp,validMatch} from './match.mjs'
+import {createMatch,GuestMoves,handFor,move,readyUp,validMatch} from './match.mjs'
 
 export const bloomRoom={prefix:'craigs-bloom-v1-',storage:'block-bloom.v1',title:'Block Bloom',players:2}
 const titles={classic:'Classic Duel',battle:'Battle Mode'}
@@ -13,7 +13,9 @@ const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0]
 export function attachOnline({display,suspend,restore}){
  const dialog=$('network'),field=$('code'),tip=$('tip')
  const mini=Array.from({length:64},()=>$('mini').appendChild(document.createElement('i')))
- let mode='classic',match=null,pending=false,waitingSync=false,drawn='',countdown,confirmLeave=false
+ let mode='classic',match=null,waitingSync=false,drawn='',countdown,confirmLeave=false
+ const guest=new GuestMoves()
+ const boardState=()=>guest.view||match
  const room=createRoom({
   game:bloomRoom,change:changed,receive,sync:()=>broadcast(),
   departed:()=>room.leave('Your opponent left the room.')
@@ -21,7 +23,8 @@ export function attachOnline({display,suspend,restore}){
  const host=()=>room.seat===1
  const seat=()=>room.seat-1
  const connected=()=>room.ready&&room.playing&&!waitingSync&&!!match
- const canMove=()=>connected()&&match.phase==='playing'&&!match.players[seat()].out&&!pending&&!dialog.open
+ const confirmingWin=()=>guest.view&&match.players[0].out&&guest.view.players[1].score>match.players[0].score
+ const canMove=()=>connected()&&match.phase==='playing'&&!boardState().players[seat()].out&&!confirmingWin()&&!dialog.open
 
  function choose(value){
   mode=value
@@ -32,6 +35,7 @@ export function attachOnline({display,suspend,restore}){
   if(!dialog.open)dialog.showModal()
  }
  function setBoard(active){
+  if($('scores').hidden===active)return
   document.querySelector('main').classList.toggle('playing',active)
   $('scores').hidden=$('logo').hidden=active
   $('duel').hidden=$('matchTitle').hidden=!active
@@ -94,7 +98,8 @@ export function attachOnline({display,suspend,restore}){
  }
  function hud(event,force=false){
   const me=seat(),them=1-me
-  const mine=match.players[me],other=match.players[them]
+  const view=boardState()
+  const mine=view.players[me],other=match.players[them]
   const lead=mine.score-other.score
   $('matchTitle').textContent=titles[match.mode].toUpperCase()
   $('myLabel').textContent=mine.out?'OUT':'YOU'
@@ -103,21 +108,22 @@ export function attachOnline({display,suspend,restore}){
   $('theirScore').value=other.score
   $('gap').value=lead===0?'Tied':(lead>0?'+':'')+lead
   $('wins').textContent=match.goal===2?'Wins '+match.wins[me]+'–'+match.wins[them]:'Gap'
-  mini.forEach((tile,i)=>{tile.dataset.c=other.grid[i]})
+  mini.forEach((tile,i)=>{if(+tile.dataset.c!==other.grid[i])tile.dataset.c=other.grid[i]})
   $('mini').classList.toggle('out',other.out)
   // A rival's ordinary move must never interrupt the current drag.
-  const stamp=match.round+':'+mine.moves+':'+mine.grid.join('')
+  const stamp=[match.round,mine.moves,mine.mask,mine.score,mine.out,mine.grid.join('')].join(':')
+  const sent=event?.seat===me
   if(force||stamp!==drawn){
-   const sent=event?.seat===me
-   display(mine,handFor(match,me),sent?event.result:null,sent?[]:event?.added||[])
+   display(mine,handFor(view,me),sent?event.result:null,sent?[]:event?.added||[])
    drawn=stamp
-   if(event?.added.length){
-    const number=event.added.length
-    tip.textContent=(sent?'Sent ':'Received ')+number+' blocker'+(number===1?'':'s')+(sent?' · +'+event.result.earned+' points':'')
-   }
+  }
+  if(event?.added.length&&(!sent||!guest.view)){
+   const number=event.added.length
+   tip.textContent=(sent?'Sent ':'Received ')+number+' blocker'+(number===1?'':'s')+(sent?' · +'+event.result.earned+' points':'')
   }
   if(match.phase!=='playing')return
-  if(mine.out)tip.textContent='Score frozen · Watching your rival'
+  if(guest.view&&mine.out||confirmingWin())tip.textContent='Confirming score…'
+  else if(mine.out)tip.textContent='Score frozen · Watching your rival'
   else if(other.out)tip.textContent='Beat '+other.score+' to win · '+(other.score-mine.score+1)+' to go'
  }
  function update(event,force=false){
@@ -144,7 +150,8 @@ export function attachOnline({display,suspend,restore}){
  function changed(){
   confirmLeave=false
   if(!room.active){
-   pending=waitingSync=false
+   guest.clear()
+   waitingSync=false
    stopClock()
    match=null
    drawn=''
@@ -156,7 +163,7 @@ export function attachOnline({display,suspend,restore}){
   }
   if(!room.ready){
    if(drawn)suspend()
-   pending=false
+   guest.clear()
    waitingSync=!host()
    update()
    return
@@ -180,7 +187,7 @@ export function attachOnline({display,suspend,restore}){
    const event=move(match,from,command)
    const action=event?{seat:from,round:command.round,turn:command.turn,slot:command.slot,anchor:command.anchor}:null
    broadcast(action,from===1)
-   update(event,!event)
+   if(event)update(event)
   }
  }
  function receive(data,from){
@@ -189,23 +196,28 @@ export function attachOnline({display,suspend,restore}){
    return
   }
   if(from!==1||data.type!=='match'||!validMatch(data.state))return
-  // Replay validated coordinates for the local burst, then take the host's
-  // snapshot. Rejoining needs only the snapshot, never a history of moves.
+  // Derive attack effects from the last confirmed state. Do not run a
+  // second placement animation when our own prediction is confirmed.
   const action=data.action
   const event=match&&action&&[0,1].includes(action.seat)?move(match,action.seat,action):null
-  const force=waitingSync||!!(data.ack&&!event)
-  if(data.ack||waitingSync||data.state.phase!=='playing')pending=false
+  const force=waitingSync
+  const predicted=guest.view?.players[1].moves
+  guest.sync(data.state,data.ack)
   waitingSync=false
   match=data.state
   update(event,force)
+  if(match.phase==='playing'&&predicted>boardState().players[1].moves){
+   tip.textContent='Placement blocked · Try again'
+  }
  }
  function play(slot,anchor){
   if(!canMove())return
-  const command={type:'move',round:match.round,turn:match.players[seat()].moves,slot,anchor}
+  const command={type:'move',round:match.round,turn:boardState().players[seat()].moves,slot,anchor}
   if(host())submit(0,command)
   else{
-   pending=true
-   tip.textContent='Placing…'
+   const event=guest.predict(match,command)
+   if(!event)return
+   hud(event)
    room.send(command)
   }
  }

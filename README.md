@@ -29,6 +29,8 @@ Choose **Multiplayer**, select **Classic Duel** or **Battle Mode**, and optional
 - In **Classic Duel**, a player with no legal moves keeps their final score. The other player wins by beating it. If both get stuck, the higher score wins.
 - In **Battle Mode**, the last player with a legal move wins. Clearing two, three or four or more lines sends one, three or five grey blocks respectively, as space allows. Clear them by completing lines. If one move knocks both players out, the higher score wins.
 
+Both players can place the next piece immediately. The host checks moves in the background and confirms attacks and results. If a blocker lands on a square before the host receives your move, the board updates and you can place the piece again.
+
 Tied scores when both boards are stuck give a draw. Best of three is first to two wins. Both players choose **Next round** or **Rematch** to keep playing. The match menu leaves play running. Keep the host tab open. Play stops during a disconnection and the guest can rejoin in the same tab. Leaving the room restores the solo board.
 
 ## Online Pocket Golf

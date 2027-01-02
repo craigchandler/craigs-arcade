@@ -29,7 +29,7 @@ function game(check, height = 640, random = Math.random) {
   const touch = (clientX,clientY) => ({pointerId:1, isPrimary:true, pointerType:'touch', clientX, clientY});
   runInNewContext(script + ';\n(' + check.toString() + ')()', {
     assert, touch, window:{}, innerHeight:height,
-    piece, deal:()=>deal(random), fitOn, lines, settle, stuck, attachOnline:()=>({}),
+    piece, deal:()=>deal(random), fitOn, lines, settle, stuck, attachOnline:callbacks=>({...callbacks,canMove:()=>true}),
     document:{querySelector:find, createElement:element},
     getComputedStyle: () => ({paddingLeft:'8px', columnGap:'4px'})
   });
@@ -143,4 +143,29 @@ test('tall pieces reach the bottom in landscape and blocked or cancelled drops c
     assert.equal(score,0);
     assert.ok(hand[0]);
   }, 450);
+});
+
+test('online attacks keep a held piece under control and recheck its landing squares', () => {
+  game(() => {
+    const player = {grid:Array(64).fill(0), score:0, out:false};
+    const pieces = [piece('111',2),piece('11',3),piece('1',4)];
+    online.display(player,pieces,null,[]);
+    const held = tray.children[0];
+    held.onpointerdown(touch(80,550));
+    window.onpointermove(touch(158,338));
+    player.grid[1] = 6;
+    online.display(player,pieces,null,[1]);
+    assert.equal(tray.children[0],held);
+    assert.deepEqual(Array.from(drag.ids),[34,35,36]);
+    player.grid[35] = 6;
+    online.display(player,pieces,null,[35]);
+    assert.equal(drag.ids,null);
+    assert.ok(ghost.classList.names.has('blocked'));
+    window.onpointermove(touch(158,298));
+    assert.deepEqual(Array.from(drag.ids),[26,27,28]);
+    let submitted;
+    online.play = (slot,anchor) => {submitted = [slot,anchor];};
+    window.onpointerup(touch(158,298));
+    assert.deepEqual(submitted,[0,26]);
+  });
 });
