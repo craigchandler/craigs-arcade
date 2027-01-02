@@ -49,7 +49,10 @@
     <nav>
       <button id="sound" aria-label="Mute sound"><svg><use href="#volume"/></svg></button>
       <button id="help" aria-label="How to play" title="How to play"><svg><use href="#book"/></svg></button>
-      <button id="restart" aria-label="New game" title="New game"><svg><use href="#reset"/></svg></button>
+      <button id="restart" title="New game and weapon rules" aria-haspopup="dialog" aria-controls="confirm">
+        <svg aria-hidden="true"><use href="#reset"/></svg><span id="mode"></span>
+        <svg aria-hidden="true"><use href="#right"/></svg>
+      </button>
     </nav>
   </header>
 
@@ -67,7 +70,7 @@
       </div>
       <div class="weapon">
         <svg><use href="#swords"/></svg>
-        <div><div class="label">Weapon</div><strong id="weapon"></strong></div>
+        <div><div class="label" id="weaponLabel">Weapon</div><strong id="weapon"></strong></div>
       </div>
     </div>
     <section aria-label="Room cards" id="cards"></section>
@@ -93,12 +96,14 @@
     <button class="close" aria-label="Close"><svg><use href="#close"/></svg></button>
     <h2 id="ruleHeading">How to play</h2>
     <p>Survive all 44 cards with at least 1 health. Choose a card, then confirm your move below the room.</p>
-    <p><b>Rooms</b> · Play three cards in any order. The fourth stays for the next room. When the deck is empty, clear every card left.</p>
-    <p><b>♠ ♣ Monsters</b> · Lose health equal to the monster’s rank, less your weapon power. J, Q, K and A hit for 11, 12, 13 and 14. Fighting bare-handed takes the full hit and saves your weapon.</p>
-    <p><b>♦ Weapons</b> · Add the card’s value to your current power, up to 12. Each armed strike costs 2 power. At zero your weapon breaks.</p>
+    <p><b>Rooms</b> · Start with one card of each suit. Play three cards in any order. The fourth stays for the next room. Clear both cards in the final room.</p>
+    <p><b>♠ ♣ Monsters</b> · Lose health equal to the monster’s rank minus your weapon power, down to zero damage. J, Q, K and A hit for 11, 12, 13 and 14. Fighting bare-handed takes the full hit and leaves your weapon unchanged.</p>
+    <p id="customHelp"><b>♦ Custom weapons</b> · Each diamond adds its value to your power, up to 12. Every armed strike costs 2 power, even if it blocks all damage. At zero your weapon breaks.</p>
+    <p id="originalHelp"><b>♦ Original weapons</b> · Each diamond replaces your weapon, even if weaker. Its power stays fixed. Hit any monster first. After that, you can only strike monsters equal to or weaker than the last one you hit with that weapon. Only a new diamond resets the limit.</p>
     <p><b>♥ Potions</b> · Heal up to 20 health. Only the first potion in a room works, even if you’re already at full health.</p>
     <p><b>Flee</b> · Before playing a card, move the room to the bottom of the deck and draw four more. You can’t flee twice in a row or with fewer than four cards in the deck.</p>
     <p>Tap the deck to inspect cards or change the card back. Use Undo to take back a move.</p>
+    <button class="action choose">New game &amp; rules</button>
     <button class="action primary close">Continue</button>
     <a href="../">Back to arcade</a>
   </dialog>
@@ -121,15 +126,26 @@
     <small>Choose a rank or tap the card to flip it.</small>
   </dialog>
   <dialog id="confirm" aria-labelledby="newHeading">
-    <h2 id="newHeading">New game?</h2>
-    <p>Your current run will be lost.</p>
-    <button class="action close" autofocus>Keep playing</button>
-    <button class="action primary new">New game</button>
+    <h2 id="newHeading">New game</h2>
+    <fieldset>
+      <legend>Weapon rules</legend>
+      <label><input type="radio" name="rules" value="original">
+        <span><b>Original</b>Each diamond replaces your weapon. After a strike, target only equal or lower ranks until you equip another.</span>
+      </label>
+      <label><input type="radio" name="rules" value="custom">
+        <span><b>Custom</b>Combine diamonds up to 12 power. Strike any rank and lose 2 power per hit.</span>
+      </label>
+    </fieldset>
+    <p id="warning">Starting a new game replaces your current run.</p>
+    <div class="choices">
+      <button class="action close" autofocus>Cancel</button>
+      <button class="action primary new">Start game</button>
+    </div>
   </dialog>
   <dialog id="end" aria-labelledby="result">
     <h2 id="result"></h2>
     <p id="summary"></p>
-    <button class="action primary new">Play again</button>
+    <button class="action primary choose">Play again</button>
     <button class="action" id="takeBack">Undo last move</button>
     <a href="../">Back to arcade</a>
   </dialog>

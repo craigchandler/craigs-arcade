@@ -194,7 +194,7 @@ dialog h2{color:var(--gold);font-size:26px}
 dialog p{line-height:1.45;margin:14px 0}
 dialog b,dialog a{color:var(--gold)}
 dialog .action,dialog a{width:100%;margin-top:10px}
-.close:first-child{position:absolute;top:6px;right:6px}
+dialog>.close:first-child{position:absolute;top:6px;right:6px}
 #rules p{text-align:left;font-size:15px}
 .viewer{display:flex;align-items:center;justify-content:space-evenly;gap:14px;margin:17px 0}
 #inspect{width:min(48vw,26dvh,230px);flex:none}
@@ -204,7 +204,7 @@ dialog .action,dialog a{width:100%;margin-top:10px}
 #ranks button{min-width:0;min-height:clamp(34px,5.3dvh,45px);font:700 15px Georgia,serif;flex-direction:column;gap:0;border-radius:4px}
 #ranks button[aria-pressed=true]{outline:1px solid var(--gold);background:#61447385}
 #gallery small{font-size:13px}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:1020px){
   main{width:min(89vw,118dvh)}
   h1 svg{width:1.2em}
@@ -335,4 +335,45 @@ dialog .action,dialog a{width:100%;margin-top:10px}
   #gallery{max-height:96dvh}
   #gallery h2{display:none}
   #inspect{width:min(42vw,21dvh)}
+}
+
+/* Keep the active rules visible beside the new game control. */
+#restart{border-radius:24px;padding:0 14px;gap:8px;font:650 15px var(--display)}
+#restart svg:last-child{width:14px;transform:rotate(90deg)}
+#confirm fieldset{border:0;padding:0;margin:14px 0}
+#confirm legend{font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}
+#confirm label{
+  display:flex;align-items:center;gap:14px;padding:14px;margin-top:12px;
+  text-align:left;line-height:1.4;font-size:15px;
+  border:1px solid #90775488;border-radius:7px;background:#08090c66;cursor:pointer;
+}
+#confirm label:has(:checked){border-color:var(--gold);background:#46305080}
+#confirm input{margin:0;width:20px;height:20px;flex:none;accent-color:var(--gold)}
+#confirm b{display:block;font:700 18px var(--display);margin-bottom:4px}
+#warning{font-size:14px}
+.choices{display:flex;gap:12px}
+.choices .action{margin-top:0;min-width:0;padding:0 6px}
+#use[hidden]+#bare{color:#ffdeb4;border-color:var(--gold)}
+@media(max-width:380px),(max-height:650px){
+  #confirm{padding:18px 14px;max-height:96dvh}
+  #confirm label{padding:10px;gap:10px;font-size:14px}
+  #confirm fieldset,#warning{margin:10px 0}
+}
+@media(max-width:1020px){
+  #restart{padding:0 9px;gap:4px;font-size:14px}
+  #restart svg:first-child{display:none}
+}
+@media(max-width:600px){
+  #restart{font-size:13px;padding:0 3px}
+  h1{font-size:clamp(18px,6vw,31px)}
+  .arcade{min-width:32px}
+  #weaponLabel{letter-spacing:.08em}
+}
+@media(max-height:530px) and (orientation:landscape){
+  #confirm{width:min(94vw,720px);padding:14px 18px;max-height:96dvh}
+  #confirm h2{font-size:20px}
+  #confirm fieldset{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:5px 0 10px}
+  #confirm label{padding:10px;font-size:13px;gap:8px;margin-top:6px}
+  #confirm b{font-size:15px}
+  #warning{margin:8px 0}
 }

@@ -15,7 +15,7 @@ A little collection of mobile browser games for my kids and me. AI generated the
 | [Beyond the Map](https://play.craigchandler.xyz/beyond-the-map/) | 1 | Explore six shifting biomes, dash past monsters and bring lost seals back to camp before supplies run out. |
 | [Block Bloom](https://play.craigchandler.xyz/block-bloom/) | 1–2 | Clear lines on an 8×8 board solo or invite a friend to Classic Duel or Battle Mode. |
 | [NetHack Lantern](https://nethack.craigchandler.xyz/) | 1 | Explore the Dungeons of Doom with a loyal pet. Opens on a separate site and needs internet access. |
-| [Cryptfall](https://play.craigchandler.xyz/cryptfall/) | 1 | Play three cards per room, reforge weapons and survive a 44-card dungeon in this solitaire game. |
+| [Cryptfall](https://play.craigchandler.xyz/cryptfall/) | 1 | Choose Original or Custom weapon rules and play three cards per room to survive a 44-card dungeon. |
 
 Search by title or category, tap a heart to save a favourite, then use **Surprise me** to play a random game from the visible selection. When offline, external cards still show their covers and hearts. **Internet required** replaces **Play** and Surprise me skips those games.
 

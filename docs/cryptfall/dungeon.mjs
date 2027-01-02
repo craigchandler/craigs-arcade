@@ -36,9 +36,10 @@ export function shuffle(firstRun = false) {
   return [...opening, ...deck.filter(id => !opening.includes(id))];
 }
 
-export function start(deck) {
+export function start(deck, rules = 'custom') {
+  if (rules !== 'custom' && rules !== 'original') throw Error('Unknown weapon rules');
   return {deck:deck.slice(4), slots:deck.slice(0, 4), room:1, taken:0, drank:false,
-    hp:MAX_HP, power:0, weapon:null, fled:false};
+    hp:MAX_HP, power:0, weapon:null, limit:null, rules, fled:false};
 }
 
 export function cardsNeeded(state) {
@@ -53,12 +54,25 @@ export function outcome(state) {
   return !state.hp ? 'Defeat' : !cardsNeeded(state) ? 'Victory' : null;
 }
 
+// A monster may be too strong for the current weapon even if it would block
+// all the damage. Only the rank of the last armed strike sets the limit.
+export function canStrike(state, id) {
+  const {kind, value} = card(id);
+  return kind === 'monster' && state.power > 0 && (state.limit === null || value <= state.limit);
+}
+
 export function effect(state, id, bare = false) {
   const {kind, value} = card(id);
+  if (typeof bare !== 'boolean' || (bare && (!state.power || kind !== 'monster'))) throw Error('Invalid attack');
   if (kind === 'potion') return {health:state.drank ? 0 : Math.min(value, MAX_HP-state.hp), power:0};
-  if (kind === 'weapon') return {health:0, power:Math.min(value, MAX_POWER-state.power)};
-  return bare ? {health:-value, power:0} :
-    {health:Math.min(0, state.power-value), power:-Math.min(state.power, WEAR)};
+  if (kind === 'weapon') {
+    const power = state.rules === 'original' ? value : Math.min(MAX_POWER, state.power+value);
+    return {health:0, power:power-state.power};
+  }
+  if (bare || !state.power) return {health:-value, power:0};
+  if (!canStrike(state, id)) throw Error('Monster exceeds weapon limit');
+  const wear = state.rules === 'custom' ? Math.min(state.power, WEAR) : 0;
+  return {health:Math.min(0, state.power-value), power:-wear};
 }
 
 // Each action returns a new snapshot. Empty spaces stay put until the next deal.
@@ -70,13 +84,18 @@ export function play(state, action) {
   }
   const {id, bare} = action;
   const slot = state.slots.indexOf(id);
-  if (!id || slot < 0 || (bare && (!state.power || card(id).kind !== 'monster'))) throw Error('Invalid move');
+  if (!id || slot < 0) throw Error('Invalid move');
   const {health, power} = effect(state, id, bare);
   const next = {...state, slots:state.slots.slice(), taken:state.taken+1,
     hp:Math.max(0, state.hp+health), power:state.power+power};
   next.slots[slot] = null;
-  if (id[0] === 'H') next.drank = true;
-  if (id[0] === 'D') next.weapon = id;
+  const {kind, value} = card(id);
+  if (kind === 'potion') next.drank = true;
+  if (kind === 'weapon') {
+    next.weapon = id;
+    next.limit = null;
+  }
+  if (state.rules === 'original' && kind === 'monster' && state.power && !bare) next.limit = value;
   if (!next.power) next.weapon = null;
   if (next.taken === 3 && next.deck.length && next.hp) {
     next.deck = next.deck.slice();
@@ -90,8 +109,9 @@ export function play(state, action) {
 }
 
 // Persist the shuffled order and moves only. Replaying also restores undo history.
-export function replay({deck, moves}) {
+export function replay({deck, moves, rules}) {
   if (!Array.isArray(deck) || deck.length !== pack.length || !pack.every(id => deck.includes(id)) ||
       !Array.isArray(moves) || moves.length > pack.length * 2) throw Error('Invalid run');
-  return moves.reduce(play, start(deck));
+  // Runs from the first release have no rules field and use Custom.
+  return moves.reduce(play, start(deck, rules));
 }

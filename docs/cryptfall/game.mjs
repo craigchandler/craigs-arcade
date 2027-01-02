@@ -1,4 +1,4 @@
-import {card, pack, suits, shuffle, play, replay, start, effect, cardsNeeded, canFlee, outcome, MAX_HP} from './dungeon.mjs';
+import {card, pack, suits, shuffle, play, replay, start, effect, cardsNeeded, canFlee, canStrike, outcome, MAX_HP} from './dungeon.mjs';
 
 const $ = id => document.getElementById(id);
 const key = 'cryptfall.v1';
@@ -7,12 +7,12 @@ let run, state, selected, muted = false, backDesign = 'back';
 try {
   const saved = JSON.parse(localStorage.getItem(key));
   state = replay(saved);
-  run = saved;
+  run = {deck:saved.deck, moves:saved.moves, rules:state.rules};
   muted = saved.muted === true;
   if (['raven','dragon'].includes(saved.backDesign)) backDesign = saved.backDesign;
 } catch {
-  run = {deck:shuffle(true), moves:[]};
-  state = start(run.deck);
+  run = {deck:shuffle(true), moves:[], rules:'custom'};
+  state = start(run.deck, run.rules);
 }
 
 function save() {
@@ -58,7 +58,8 @@ $('sound').onclick = () => {
 
 function description(id) {
   const {kind, value} = card(id);
-  return kind === 'monster' ? value+' damage' : kind === 'weapon' ? '+'+value+' power' : '+'+value+' health';
+  if (kind === 'weapon') return (state.rules === 'custom' ? '+' : '')+value+' power';
+  return kind === 'monster' ? value+' damage' : '+'+value+' health';
 }
 
 function cardLabel(id) {
@@ -94,6 +95,7 @@ function deal() {
     button.innerHTML = artwork(id);
     button.onclick = () => {
       selected = selected === id ? null : id;
+      feedback('');
       sound('select');
       decisions();
     };
@@ -119,17 +121,27 @@ function decisions() {
   }
 
   const {kind, value, name} = card(selected);
-  const {health, power} = effect(state, selected);
   if (kind === 'monster') {
     const loss = n => n >= state.hp ? 'Lethal' : n ? '−'+n+' HP' : 'No damage';
-    $('hint').textContent = state.power ? name+' · '+(state.power+power ? (state.power+power)+' power after strike' : 'Weapon will break') :
-      name+' · Bare-handed attack';
-    $('use').textContent = 'Fight · '+loss(-health);
+    const armed = canStrike(state, selected);
+    $('use').hidden = state.power > 0 && !armed;
     $('bare').hidden = !state.power;
     $('bare').textContent = 'Bare · '+loss(value);
-  } else if (kind === 'weapon') {
+    if ($('use').hidden) {
+      $('hint').textContent = 'Rank '+value+' > '+state.limit+' · Bare hands only';
+      return;
+    }
+    const {health, power} = effect(state, selected);
+    if (!armed) $('hint').textContent = name+' · Bare-handed attack';
+    else if (state.rules === 'original') $('hint').textContent = name+' · Next hit ≤ '+value;
+    else $('hint').textContent = name+' · '+(state.power+power ? (state.power+power)+' power after strike' : 'Weapon will break');
+    $('use').textContent = 'Fight · '+loss(-health);
+    return;
+  }
+  const {health, power} = effect(state, selected);
+  if (kind === 'weapon') {
     $('hint').textContent = name+' · '+state.power+' → '+(state.power+power)+' power';
-    $('use').textContent = state.power ? 'Reforge' : 'Equip';
+    $('use').textContent = !state.power ? 'Equip' : state.rules === 'original' ? 'Replace' : 'Reforge';
   } else {
     $('hint').textContent = state.drank ? 'Potion already used this room.' :
       !health ? 'Already at full health.' : name+' · '+state.hp+' → '+(state.hp+health)+' health';
@@ -139,10 +151,18 @@ function decisions() {
 
 function render() {
   selected = null;
+  const original = state.rules === 'original';
+  const mode = original ? 'Original' : 'Custom';
+  $('mode').textContent = mode;
+  $('restart').setAttribute('aria-label', mode+' weapon rules. New game and rules');
+  $('customHelp').hidden = original;
+  $('originalHelp').hidden = !original;
   $('room').textContent = 'Room '+state.room;
   $('hp').textContent = state.hp;
   $('fill').style.width = (100*state.hp/MAX_HP)+'%';
   $('weapon').textContent = state.power ? card(state.weapon).name+' ' : 'Bare hands';
+  $('weaponLabel').textContent = !original || !state.power ? 'Weapon' :
+    state.limit === null ? 'Any rank' : 'Rank ≤ '+state.limit;
   if (state.power) {
     const strength = document.createElement('b');
     strength.textContent = state.power;
@@ -169,7 +189,7 @@ let feedbackTimer;
 function feedback(message) {
   clearTimeout(feedbackTimer);
   $('feedback').textContent = message;
-  feedbackTimer = setTimeout(() => $('feedback').textContent = '', 1900);
+  if (message) feedbackTimer = setTimeout(() => $('feedback').textContent = '', 1900);
 }
 
 function commit(action) {
@@ -203,12 +223,26 @@ $('undo').onclick = undo;
 $('takeBack').onclick = () => { $('end').close(); undo(); };
 $('end').oncancel = event => event.preventDefault();
 $('help').onclick = () => $('rules').showModal();
-$('restart').onclick = () => $('confirm').showModal();
+function chooseRules() {
+  document.querySelector('input[value="'+state.rules+'"]').checked = true;
+  $('warning').hidden = !run.moves.length || !!outcome(state);
+  $('confirm').showModal();
+}
+$('restart').onclick = chooseRules;
+for (const button of document.querySelectorAll('.choose')) button.onclick = chooseRules;
 for (const button of document.querySelectorAll('.close')) button.onclick = () => button.closest('dialog').close();
-for (const button of document.querySelectorAll('.new')) button.onclick = () => {
-  button.closest('dialog').close();
-  run = {deck:shuffle(), moves:[]};
-  state = start(run.deck);
+$('confirm').querySelector('.new').onclick = () => {
+  const rules = $('confirm').querySelector('input:checked').value;
+  $('confirm').close();
+  $('rules').close();
+  $('end').close();
+  run = {deck:shuffle(), moves:[], rules};
+  state = start(run.deck, rules);
+  // The same diamond can be dealt back to its previous slot with a different label.
+  for (const slot of $('cards').children) slot.replaceChildren();
+  for (const [i, button] of [...$('ranks').children].entries()) {
+    button.setAttribute('aria-label', cardLabel(pack[i]));
+  }
   sound('select');
   feedback('');
   render();
