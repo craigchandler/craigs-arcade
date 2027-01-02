@@ -1,13 +1,13 @@
 // P1 hosts a star. Each guest gets a separate reliable channel and, if
 // needed, a separate encrypted relay using Pool's two-endpoint protocol.
-const prefix = 'craigs-golf-v1-';
+const golf = {prefix:'craigs-golf-v1-', storage:'pocket-golf.v1', title:'Pocket Golf', players:4};
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const random = n => Array.from(crypto.getRandomValues(new Uint8Array(n)),b=>alphabet[b%32]).join('');
 export const normalise = value => value.trim().split('#room=').pop().replace(/[\s-]/g,'').toUpperCase();
 export const validCode = code => /^[A-HJ-NP-Z2-9]{8}$/.test(code);
 
-function ticketFor(code) {
-  const name = 'pocket-golf.v1.guest.'+code;
+function ticketFor(code,game) {
+  const name = game.storage+'.guest.'+code;
   const ticket = random(24);
   try {
     const saved = sessionStorage.getItem(name);
@@ -88,7 +88,8 @@ function connectLink(direct, hosting, {open, receive, lost, progress}) {
   };
 }
 
-export function createRoom({change, receive, sync}, Peer=globalThis.Peer) {
+export function createRoom({change, receive, sync, game=golf, departed}, Peer=globalThis.Peer) {
+  const {prefix,players} = game;
   let peer, remote, ticket, retryTimer, serviceTimer, retries=0, broker=0;
   // The host keeps tickets private. The public list only contains transport
   // status. Seats can compact before tee-off, then stay fixed for the round.
@@ -135,7 +136,7 @@ export function createRoom({change, receive, sync}, Peer=globalThis.Peer) {
     remote=null;
     for (const link of pending) link.close();
     for (const link of links.values()) link.close({type:'ended'});
-    if (links.size) setTimeout(()=>old?.destroy(),600);
+    if (links.size || (room.seat>1 && !reason && departed)) setTimeout(()=>old?.destroy(),600);
     else old?.destroy();
     pending.clear();
     links.clear();
@@ -155,7 +156,7 @@ export function createRoom({change, receive, sync}, Peer=globalThis.Peer) {
         if (pending.has(link)) {
           if (data.type!=='join') return;
           link.confirm();
-          if (!seats.includes(key) && (room.playing || seats.length>=3)) {
+          if (!seats.includes(key) && (room.playing || seats.length>=players-1)) {
             link.send({type:'closed',started:room.playing});
             setTimeout(()=>{ pending.delete(link); link.close(); },800);
             return;
@@ -167,7 +168,10 @@ export function createRoom({change, receive, sync}, Peer=globalThis.Peer) {
           announce();
           if (room.playing) sync(seats.indexOf(key)+2);
         } else if (links.get(key)===link) {
-          if (data.type==='leave') link.fail('Guest left.');
+          if (data.type==='leave') {
+            link.fail('Guest left.');
+            departed?.();
+          }
           else if (room.playing) receive(data,seats.indexOf(key)+2);
         }
       },
@@ -211,7 +215,7 @@ export function createRoom({change, receive, sync}, Peer=globalThis.Peer) {
         if (data.type==='closed') return leave(data.started?'This round has already started.':'This room is full.');
         if (data.type==='roster') {
           const {roster,seat,playing}=data;
-          if (!Array.isArray(roster) || roster.length<2 || roster.length>4 || roster[0]!=='host' ||
+          if (!Array.isArray(roster) || roster.length<2 || roster.length>players || roster[0]!=='host' ||
               !roster.slice(1).every(mode=>[null,'direct','relay'].includes(mode)) ||
               !Number.isInteger(seat) || seat<2 || !roster[seat-1] || typeof playing!=='boolean') return;
           remote.confirm();
@@ -225,9 +229,9 @@ export function createRoom({change, receive, sync}, Peer=globalThis.Peer) {
   function begin(host,code) {
     if (peer) return;
     if (!validCode(code)) return status('Enter the eight-character room code.');
-    if (!Peer) return status('Reload Pocket Golf online to connect.');
+    if (!Peer) return status('Reload '+game.title+' online to connect.');
     if (globalThis.navigator?.onLine===false) return status('You’re offline. Connect to the internet and try again.');
-    ticket=host?null:ticketFor(code);
+    ticket=host?null:ticketFor(code,game);
     retries=broker=0;
     try {
       peer=new Peer(prefix+(host?code:random(24)),{

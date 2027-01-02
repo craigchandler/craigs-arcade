@@ -59,9 +59,10 @@
     "id": "block-bloom",
     "title": "Block Bloom",
     "category": "Puzzle",
-    "players": 1,
+    "minPlayers": 1,
+    "players": 2,
     "cover": "cover.webp",
-    "assets": ["night.webp"]
+    "assets": ["night.webp", "multiplayer.css", "rules.mjs", "match.mjs", "online.mjs"]
   },
   {
     "id": "nethack-lantern",

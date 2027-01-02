@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {bloomRoom} from '../docs/block-bloom/online.mjs';
 import {EventEmitter} from 'node:events';
 import {webcrypto} from 'node:crypto';
 import {createRoom,normalise,validCode} from '../docs/pocket-golf/rooms.mjs';
@@ -13,7 +14,7 @@ function channel(metadata) {
   });
 }
 
-function client(t) {
+function client(t,options={}) {
   let peer;
   class Peer extends EventEmitter {
     constructor(id) { super(); this.id=id; peer=this; }
@@ -27,7 +28,7 @@ function client(t) {
   }
   const messages=[],syncs=[];
   const room=createRoom({
-    change(){}, receive:(data,from)=>messages.push({data,from}), sync:seat=>syncs.push(seat)
+    ...options, change(){}, receive:(data,from)=>messages.push({data,from}), sync:seat=>syncs.push(seat)
   },Peer);
   t.after(()=>room.leave());
   function guest(letter) {
@@ -127,4 +128,27 @@ test('invites use golf IDs, the host assigns the guest seat, and closed rooms ex
   guest.peer.direct.emit('data',{type:'closed',started:true});
   assert.match(guest.room.notice,/already started/);
   assert.equal(guest.room.active,false);
+});
+
+test('Block Bloom uses its own two-seat rooms and distinguishes reconnects from leaving',t=>{
+  let left=0;
+  const host=client(t,{game:bloomRoom,departed:()=>left++});
+  host.room.host();
+  host.peer.register();
+  assert.equal(host.peer.id,'craigs-bloom-v1-'+host.room.code);
+  const first=host.guest('A');
+  first.emit('data',{type:'join'});
+  const extra=host.guest('B');
+  extra.emit('data',{type:'join'});
+  assert.deepEqual(extra.sent.at(-1),{type:'closed',started:false});
+  assert.ok(host.room.start());
+  first.close();
+  assert.equal(left,0);
+  assert.equal(host.room.ready,false);
+  const rejoin=host.guest('A');
+  rejoin.emit('data',{type:'join'});
+  assert.deepEqual(host.syncs,[2]);
+  assert.equal(host.room.ready,true);
+  rejoin.emit('data',{type:'leave'});
+  assert.equal(left,1);
 });

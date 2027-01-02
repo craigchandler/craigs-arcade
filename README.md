@@ -13,14 +13,23 @@ A little collection of mobile browser games for my kids and me. AI generated the
 | [Pocket Golf](https://play.craigchandler.xyz/pocket-golf/) | 1–4 | Putt through 18 island holes solo, pass one device around or invite up to three friends online. |
 | [Last Light](https://play.craigchandler.xyz/last-light/) | 1 | Build and upgrade towers to repel alien ships across twelve city districts through 12 waves each. |
 | [Beyond the Map](https://play.craigchandler.xyz/beyond-the-map/) | 1 | Explore six shifting biomes, dash past monsters and bring lost seals back to camp before supplies run out. |
-| [Block Bloom](https://play.craigchandler.xyz/block-bloom/) | 1 | Fit pieces on an 8×8 board and clear rows and columns. |
+| [Block Bloom](https://play.craigchandler.xyz/block-bloom/) | 1–2 | Clear lines on an 8×8 board solo or invite a friend to Classic Duel or Battle Mode. |
 | [NetHack Lantern](https://nethack.craigchandler.xyz/) | 1 | Explore the Dungeons of Doom with a loyal pet. Opens on a separate site and needs internet access. |
 
 Search by title or category, tap a heart to save a favourite, then use **Surprise me** to play a random game from the visible selection. When offline, external cards still show their covers and hearts. **Internet required** replaces **Play** and Surprise me skips those games.
 
-Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and local Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Beyond the Map saves upgrades and discoveries between expeditions. Block Bloom remembers your best score. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the local games and all covers.
+Save the arcade to your home screen for quick access. Favourites, Railshift moves, Southbound plans, Turbo Tide high scores and local Pocket Golf rounds and records stay in the current browser. Last Light saves wave checkpoints and best scores for each district. Beyond the Map saves upgrades and discoveries between expeditions. Block Bloom remembers your best solo score. Leaving Pool ends the rack. Open the arcade online before playing offline so it can cache the local games and all covers.
 
 The arcade and all game pages redirect old HTTP links on play.craigchandler.xyz to HTTPS, including bookmarks and invitations. Browsers store saves and favourites separately for HTTP and HTTPS. The redirect leaves existing browser data untouched.
+
+## Online Block Bloom
+
+Choose **Multiplayer**, select **Classic Duel** or **Battle Mode**, and optionally tick **Best of three**. Tap **Create room** and share the link or eight-character code. Your friend can open the link and tap **Join**, or paste the link or code under **Multiplayer**. Both players tap **Ready** for the countdown. Each gets the same trays in the same order and plays at their own pace.
+
+- In **Classic Duel**, a player with no legal moves keeps their final score. The other player wins by beating it. If both get stuck, the higher score wins.
+- In **Battle Mode**, the last player with a legal move wins. Clearing two, three or four or more lines sends one, three or five grey blocks respectively, as space allows. Clear them by completing lines. If one move knocks both players out, the higher score wins.
+
+Tied scores when both boards are stuck give a draw. Best of three is first to two wins. Both players choose **Next round** or **Rematch** to keep playing. The match menu leaves play running. Keep the host tab open. Play stops during a disconnection and the guest can rejoin in the same tab. Leaving the room restores the solo board.
 
 ## Online Pocket Golf
 
@@ -36,7 +45,7 @@ Choose the table and rules, then open **Menu → Create game**. Wait for **Room 
 
 ## How online play connects
 
-Pool and Pocket Golf use PeerJS 1.5.5 for introductions and try direct WebRTC first. Only share invitations with people you trust. A direct connection may expose network addresses to the other player.
+Pool, Pocket Golf and Block Bloom use PeerJS 1.5.5 for introductions and try direct WebRTC first. Only share invitations with people you trust. A direct connection may expose network addresses to the other player.
 
 If the devices find each other but cannot connect directly within seven seconds, each game tries an encrypted WebSocket relay via [Eclipse Mosquitto](https://test.mosquitto.org/) using MQTT.js 5.18.1. If that relay fails, the next attempt switches both players to [EMQX](https://www.emqx.com/en/mqtt/public-mqtt5-broker). Both devices need the updated game.
 

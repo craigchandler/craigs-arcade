@@ -2,9 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
+import {piece, deal, fit as fitOn, lines, settle, stuck} from '../docs/block-bloom/rules.mjs';
 
 const html = readFileSync(new URL('../docs/block-bloom/index.html', import.meta.url), 'utf8');
-const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const script = html.match(/<script type="module">([\s\S]*?)<\/script>/)[1].replace(/^import .*$/gm,'');
 
 // Drive the real pointer handlers on a grid with 36px squares and 4px gaps.
 function game(check, height = 640, random = Math.random) {
@@ -27,7 +28,8 @@ function game(check, height = 640, random = Math.random) {
   find('main').appendChild(find('#ghost'));
   const touch = (clientX,clientY) => ({pointerId:1, isPrimary:true, pointerType:'touch', clientX, clientY});
   runInNewContext(script + ';\n(' + check.toString() + ')()', {
-    assert, touch, window:{}, innerHeight:height, Math:Object.assign(Object.create(Math), {random}),
+    assert, touch, window:{}, innerHeight:height,
+    piece, deal:()=>deal(random), fitOn, lines, settle, stuck, attachOnline:()=>({}),
     document:{querySelector:find, createElement:element},
     getComputedStyle: () => ({paddingLeft:'8px', columnGap:'4px'})
   });
@@ -51,9 +53,9 @@ test('new rounds and restarts have 64 empty squares and keep the best score', ()
 test('the first hand and each restart draw three fresh random pieces', () => {
   let draws = 0;
   game(() => {
-    assert.deepEqual(hand.map(p => p.blocks.length),[1,1,1]);
+    assert.deepEqual(Array.from(hand,p => p.blocks.length),[1,1,1]);
     $('#restart').onclick();
-    assert.deepEqual(hand.map(p => p.blocks.length),[9,9,9]);
+    assert.deepEqual(Array.from(hand,p => p.blocks.length),[9,9,9]);
   }, 640, () => draws++ < 9 ? 0 : .999);
 });
 
@@ -129,7 +131,7 @@ test('tall pieces reach the bottom in landscape and blocked or cancelled drops c
     render();
     tray.children[0].onpointerdown(touch(420,250));
     window.onpointermove(touch(38,440));
-    assert.deepEqual(drag.ids,[24,32,40,48,56]);
+    assert.deepEqual(Array.from(drag.ids),[24,32,40,48,56]);
     window.onpointercancel(touch(38,440));
     assert.ok(grid.every(v => !v));
     grid[40] = 1;

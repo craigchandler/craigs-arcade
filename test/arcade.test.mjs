@@ -226,6 +226,9 @@ for (const base of ['https://play.craigchandler.xyz/', 'https://craigchandler.gi
       if (!game.url) paths.push(folder, folder+'index.html');
       for (const file of [game.cover, ...(game.assets || [])].filter(Boolean)) paths.push(folder + file);
     }
+    const bloomRooms = read('block-bloom/online.mjs').toString().match(/(pocket-golf\/rooms\.mjs\?v=\d+)/)[1];
+    const sharedRooms = await dispatch('fetch',bloomRooms);
+    assert.deepEqual(Buffer.from(await sharedRooms.arrayBuffer()),read('pocket-golf/rooms.mjs'));
     const script = read('pool/index.html').toString().match(/src="(rooms\.js\?v=\d+)"/)[1];
     const roomResponse = await dispatch('fetch','pool/'+script);
     assert.deepEqual(Buffer.from(await roomResponse.arrayBuffer()),read('pool/rooms.js'));

@@ -77,7 +77,7 @@ dialog::backdrop{background:#090623bf;backdrop-filter:blur(5px)}
 dialog button,dialog a{width:100%;margin-top:16px}
 #resume{background:#52ebc9;color:#121233}
 h2{margin:0 0 14px}
-[hidden]{display:none}
+[hidden]{display:none!important}
 @media(orientation:landscape) and (max-height:600px){
 main{width:min(55vw,91dvh);margin-right:36vw;gap:0}
 #field{grid-area:1/1}
@@ -85,21 +85,66 @@ aside{position:fixed;left:61%;width:34vw;top:6%;height:88%;display:flex;flex-dir
 }
 @media(orientation:portrait),(min-height:601px){aside{display:contents}header{order:-2}section{order:-1}}
 </style>
+<link rel="stylesheet" href="multiplayer.css">
+<script defer src="../pool/peerjs.min.js"></script>
 <main>
 <div id="field">
  <div id="board" aria-label="8 by 8 board"></div>
  <div id="effects" role="status"></div>
+ <div id="countdown" hidden role="status"></div>
 </div>
 <div id="ghost" aria-hidden="true" hidden></div>
 <aside>
-<header><button id="help" aria-label="How to play">?</button><h1>BLOCK <em>BLOOM</em></h1><button id="pause" aria-label="Pause">❚❚</button></header>
-<section><div><small>SCORE</small><output id="points">0</output></div><div><small>♛ BEST</small><output id="record">0</output></div></section>
+<header><button id="help" aria-label="How to play">?</button><h1 id="logo">BLOCK <em>BLOOM</em></h1><h1 id="matchTitle" hidden></h1><button id="pause" aria-label="Pause">❚❚</button></header>
+<section id="scores">
+ <div><small>SCORE</small><output id="points">0</output></div>
+ <button id="multiplayer"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M1 21v-2c0-7 16-7 16 0v2zm14-10a5 5 0 0 0 0-7 4 4 0 1 1 0 7m4 10v-2c0-2-1-4-3-5 4 0 7 2 7 5v2z"/></svg>Multiplayer</button>
+ <div><small>♛ BEST</small><output id="record">0</output></div>
+</section>
+<section id="duel" hidden>
+ <div id="mine"><small id="myLabel">YOU</small><output id="myScore">0</output></div>
+ <div id="lead"><small id="wins"></small><output id="gap"></output></div>
+ <div><small id="theirLabel">RIVAL</small><output id="theirScore">0</output></div>
+ <div id="mini" role="img" aria-label="Opponent’s board"></div>
+</section>
 <footer></footer>
 <p id="tip">Drag a piece or tap to place</p>
 </aside>
 </main>
 <dialog><h2></h2><p></p><button id="resume">Resume</button><button id="restart">New game</button><a href="../">Back to arcade</a></dialog>
-<script>
+<dialog id="network" aria-labelledby="netTitle">
+ <h2 id="netTitle">Multiplayer</h2>
+ <div id="setup">
+  <div id="modes" class="row" role="group" aria-label="Choose a game">
+   <button id="classic" aria-pressed="true">Classic Duel</button>
+   <button id="battle" aria-pressed="false">Battle Mode</button>
+  </div>
+  <p id="rules"></p>
+  <label><input id="series" type="checkbox">Best of three</label>
+  <button class="primary" id="host">Create room</button>
+  <small>OR JOIN A FRIEND</small>
+  <div class="row">
+   <input id="code" aria-label="Room code or invite link" placeholder="Room code" autocapitalize="characters" spellcheck="false" autocomplete="off">
+   <button id="join">Join</button>
+  </div>
+ </div>
+ <div id="connected" hidden>
+  <div id="invitation">
+   <p>Room code</p><p id="roomCode"></p>
+   <button id="share">Share invite link</button>
+  </div>
+  <p id="result"></p>
+  <p id="roomInfo"></p>
+  <button class="primary" id="ready">Ready</button>
+  <button class="primary" id="view">Back to game</button>
+ </div>
+ <p id="status" role="status"></p>
+ <button id="leave" class="muted">Back to solo</button>
+ <a class="muted" href="../">Back to arcade</a>
+</dialog>
+<script type="module">
+import {deal, fit as fitOn, lines, settle, stuck} from './rules.mjs'
+import {attachOnline} from './online.mjs'
 const $=s=>document.querySelector(s)
 const board=$('#board'), tray=$('footer'), menu=$('dialog'), ghost=$('#ghost')
 const effects=$('#effects')
@@ -108,38 +153,14 @@ const key='block-bloom:v1:best'
 let best=0
 try{const n=Number(localStorage.getItem(key));if(Number.isSafeInteger(n)&&n>0)best=n}catch{}
 let grid,hand,score,selected,drag,over
-const shapes=['1','11','111','1111','11111','11/11','11/11','11/11/11','10/11','10/10/11','100/100/111','111/010','110/011','011/110','111/111/111']
-function piece(code,c,turns=0){
- let rows=code.split('/')
- while(turns--)rows=Array.from(rows[0],(_,x)=>rows.map(row=>row[x]).reverse().join(''))
- const blocks=[]
- rows.forEach((row,y)=>Array.from(row,(b,x)=>{if(b==='1')blocks.push([x,y])}))
- return {blocks,c,w:rows[0].length,h:rows.length}
-}
-const roll=n=>Math.floor(Math.random()*n)
-function deal(){
- return Array.from({length:3},()=>piece(shapes[roll(shapes.length)],1+roll(5),roll(4)))
-}
+let solo=null
+const fit=(p,x,y)=>fitOn(grid,p,x,y)
 function start(){
  effects.replaceChildren()
  grid=Array(64).fill(0)
  hand=deal()
  score=0;over=false;selected=drag=null
  render()
-}
-function fit(p,x,y){
- if(x<0||y<0||x+p.w>8||y+p.h>8)return null
- const ids=p.blocks.map(([a,b])=>x+a+8*(y+b))
- return ids.some(i=>grid[i])?null:ids
-}
-function lines(cells){
- const clear=new Set()
- let count=0
- for(let k=0;k<16;k++){
-  const line=Array.from({length:8},(_,i)=>k<8?k*8+i:k-8+8*i)
-  if(line.every(i=>cells[i])){count++;line.forEach(i=>clear.add(i))}
- }
- return {clear,count}
 }
 function paint(ids){
  const next=grid.slice()
@@ -166,7 +187,7 @@ function render(){
    b.style.gridArea=(y+1)+' / '+(x+1);b.dataset.c=p.c
   }
   btn.onpointerdown=e=>{
-   if(e.button||drag||!e.isPrimary)return
+   if(e.button||drag||!e.isPrimary||over||solo&&!online.canMove())return
    select(i)
    drag={x:e.clientX,y:e.clientY,id:e.pointerId,layout:measureBoard(),origin:ghost.parentElement.getBoundingClientRect()}
    ghost.replaceChildren(...Array.from(shape.children,b=>b.cloneNode()))
@@ -175,7 +196,7 @@ function render(){
    if(e.pointerType==='touch')previewDrag(e)
   }
   btn.onlostpointercapture=e=>{if(drag?.id===e.pointerId)cancelDrag()}
-  btn.onclick=e=>{if(!e.detail)select(i)}
+  btn.onclick=e=>{if(!e.detail&&!over&&(!solo||online.canMove()))select(i)}
  })
  select(null)
 }
@@ -186,13 +207,13 @@ function select(i){
  $('#tip').textContent=i===null?'Drag a piece or tap to place':'Tap the board to place your piece'
  paint()
 }
-function celebrate(clear,count,linePoints,bonus,origin){
+function celebrate({removed,count,linePoints,bonus,origin,earned}){
  // Scatter the original block colours without consuming random deals.
- for(const i of clear){
+ for(const [i,colour] of removed){
   const x=i%8,y=i>>3
   const burst=effects.appendChild(document.createElement('div'))
   burst.className='burst'
-  burst.dataset.c=grid[i]
+  burst.dataset.c=colour
   burst.style.gridArea=(y+1)+' / '+(x+1)
   burst.style.setProperty('--delay',Math.hypot(x-origin%8,y-(origin>>3))*16+'ms')
   for(let k=0;k<4;k++){
@@ -207,23 +228,25 @@ function celebrate(clear,count,linePoints,bonus,origin){
  label.textContent=count+(count===1?' LINE':' LINES')+'  +'+linePoints
  if(bonus)label.appendChild(document.createElement('strong')).textContent='+'+bonus+' BONUS'
  label.onanimationend=()=>effects.replaceChildren()
+ $('#tip').textContent='+'+earned+' points'+(bonus?' · '+bonus+' bonus included':'')
 }
 function place(ids){
  if(!ids||over)return
- ids.forEach(i=>grid[i]=hand[selected].c)
+ if(solo){
+  if(online.canMove()){
+   paint(ids)
+   online.play(selected,ids[0])
+  }
+  return
+ }
+ const result=settle(grid,hand[selected].c,ids)
  hand[selected]=null
- const {clear,count}=lines(grid)
- const linePoints=count*10
- const bonus=count>1?linePoints*(count-1):0
- const earned=ids.length+linePoints+bonus
- if(count)celebrate(clear,count,linePoints,bonus,ids[0])
- for(const i of clear)grid[i]=0
- score+=earned
+ score+=result.earned
  if(score>best){best=score;try{localStorage.setItem(key,best)}catch{}}
  if(!hand.some(Boolean))hand=deal()
  render()
- if(count)$('#tip').textContent='+'+earned+' points'+(bonus?' · '+bonus+' bonus included':'')
- over=!hand.some(p=>p&&tiles.some((_,i)=>fit(p,i%8,i>>3)))
+ if(result.count)celebrate(result)
+ over=stuck(grid,hand)
  if(over)show('Game over','No pieces fit. You scored '+score+' points.')
 }
 function measureBoard(){
@@ -289,8 +312,8 @@ window.onpointerup=e=>{
 }
 window.onpointercancel=e=>{if(drag?.id===e.pointerId)cancelDrag()}
 window.onresize=window.onblur=cancelDrag
-board.onpointermove=e=>{if(!drag&&selected!==null)paint(target(e).ids)}
-board.onpointerleave=()=>{if(!drag)paint()}
+board.onpointermove=e=>{if(!drag&&selected!==null&&(!solo||online.canMove()))paint(target(e).ids)}
+board.onpointerleave=()=>{if(!drag&&(!solo||online.canMove()))paint()}
 board.onclick=e=>{if(!drag&&selected!==null)place(target(e).ids)}
 function show(title,msg){
  cancelDrag()
@@ -300,11 +323,38 @@ function show(title,msg){
  $('#restart').textContent=over?'Play again':'New game'
  menu.showModal()
 }
-$('#pause').onclick=()=>show('Paused','Score · '+score)
-$('#help').onclick=()=>show('How to play','Drag a piece and lift to fill the outlined squares, or select a piece and tap the board. Red crosses mean it won’t fit. Use all three for a fresh set. The round ends when none fit. Earn 1 point per square. Each full row or column earns 10 points, multiplied by the number of lines cleared together. Two lines earn 40 points and three earn 90.')
+$('#pause').onclick=()=>solo?online.info():show('Paused','Score · '+score)
+$('#help').onclick=()=>solo?online.info():show('How to play','Drag a piece and lift to fill the outlined squares, or select a piece and tap the board. Red crosses mean it won’t fit. Use all three for a fresh set. The round ends when none fit. Earn 1 point per square. Each full row or column earns 10 points, multiplied by the number of lines cleared together. Two lines earn 40 points and three earn 90.')
 menu.oncancel=e=>{if(over)e.preventDefault()}
 $('#resume').onclick=()=>menu.close()
 $('#restart').onclick=()=>{menu.close();start()}
 start()
+
+// Keep the solo board and high score separate from temporary online rounds.
+const online=attachOnline({
+ display(player,pieces,localEvent,added){
+  cancelDrag()
+  if(!solo)solo={grid,hand,score,over}
+  grid=player.grid.slice()
+  hand=pieces
+  score=player.score
+  over=player.out
+  effects.replaceChildren()
+  render()
+  if(localEvent?.count)celebrate(localEvent)
+  tiles.forEach((tile,i)=>tile.classList.toggle('hit',added.includes(i)))
+ },
+ suspend(){cancelDrag();select(null)},
+ restore(){
+  if(!solo)return
+  cancelDrag()
+  ;({grid,hand,score,over}=solo)
+  solo=null
+  effects.replaceChildren()
+  tiles.forEach(tile=>tile.classList.remove('hit'))
+  render()
+  if(over)show('Game over','No pieces fit. You scored '+score+' points.')
+ }
+})
 </script>
 </html>

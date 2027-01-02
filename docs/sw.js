@@ -47,9 +47,9 @@ self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET' || !req.url.startsWith(root) || req.headers.has('range')) return;
   const target = new URL(req.url);
-  // Versioned Pool requests and the offline catalogue share one cache entry.
+  // Versioned multiplayer requests and the offline catalogue share one cache entry.
   if (/^\?v=\d+$/.test(target.search) &&
-      [url('pool/rooms.js'),url('pool/relay.mjs')].includes(target.origin + target.pathname)) target.search = '';
+      [url('pool/rooms.js'),url('pool/relay.mjs'),url('pocket-golf/rooms.mjs')].includes(target.origin + target.pathname)) target.search = '';
   if (target.search || target.pathname.includes('/cdn-cgi/')) return;
   const key = target.href.replace(/\/index\.html$/, '/');
   const isCatalogue = key === url('games.json');
