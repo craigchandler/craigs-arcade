@@ -2,17 +2,30 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {pack, card, start, shuffle, play, replay, effect, canStrike, canFlee, outcome, cardsNeeded} from '../docs/cryptfall/dungeon.mjs';
 
-function deal(...opening) {
-  return start([...opening, ...pack.filter(id => !opening.includes(id))]);
+function deckWith(...opening) {
+  return [...opening, ...pack.filter(id => !opening.includes(id))];
 }
 
-test('Cryptfall deals the four suits from a 44-card pack and illustrates both courts', () => {
-  for (const first of [true, false]) {
-    const deck = shuffle(first);
-    assert.equal(deck.length, 44);
-    assert.deepEqual(new Set(deck), new Set(pack));
-    assert.equal(new Set(deck.slice(0,4).map(id => id[0])).size, 4);
+function deal(...opening) {
+  return start(deckWith(...opening));
+}
+
+test('The first room takes the shuffled top four, even when all four are spades', t => {
+  // Swapping each card with the first rotates the pack left by one.
+  t.mock.method(Math, 'random', () => 0);
+  const deck = shuffle();
+  assert.deepEqual(deck, [...pack.slice(1), pack[0]]);
+  for (const rules of ['custom','original']) {
+    const s = start(deck, rules);
+    assert.deepEqual(s.slots, ['S3','S4','S5','S6']);
+    assert.deepEqual(s.deck, deck.slice(4));
   }
+});
+
+test('Cryptfall shuffles all 44 cards and illustrates both courts', () => {
+  const deck = shuffle();
+  assert.equal(deck.length, 44);
+  assert.deepEqual(new Set(deck), new Set(pack));
   const court = pack.map(card).filter(c => c.art === 'court');
   assert.equal(new Set(court.map(c => c.name)).size, 6);
   assert.deepEqual(court.map(c => c.rank), ['J','Q','K','J','Q','K']);
@@ -72,7 +85,7 @@ test('The last two cards must both be played and lethal damage takes priority', 
 });
 
 test('Replaying a save recovers the room and undo state, rejecting damaged runs', () => {
-  const deck = shuffle(true);
+  const deck = deckWith('S11','D7','C6','H5');
   const moves = [{id:'D7'},{id:'S11'},{id:'H5'}];
   const s = replay({deck,moves});
   assert.equal(s.room,2);
@@ -84,8 +97,7 @@ test('Replaying a save recovers the room and undo state, rejecting damaged runs'
 });
 
 test('Original limits follow only armed hits, including equal ranks, across rooms and flight', () => {
-  const opening = ['D10','S6','C6','S7','H5','D2','C4','S8','S5','C9','D3'];
-  const deck = opening.concat(pack.filter(id => !opening.includes(id)));
+  const deck = deckWith('D10','S6','C6','S7','H5','D2','C4','S8','S5','C9','D3');
   const moves = [{id:'D10'}, {id:'S6'}, {id:'C6'}];
   const room = replay({deck, moves, rules:'original'});
   assert.equal(room.room, 2);
@@ -202,7 +214,7 @@ test('Both modes enforce potion, movement, carry and final-room rules', () => {
 });
 
 test('Legacy saves remain Custom, invalid modes and impossible action histories fail closed', () => {
-  const deck = shuffle(true);
+  const deck = deckWith('S11','D7','C6','H5');
   const legacy = {deck,moves:[{id:'D7'},{id:'C6'},{id:'S11'}]};
   assert.deepEqual(replay(legacy),replay({...legacy,rules:'custom'}));
   assert.equal(replay(legacy).power,3);

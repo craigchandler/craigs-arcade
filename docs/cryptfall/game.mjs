@@ -11,7 +11,7 @@ try {
   muted = saved.muted === true;
   if (['raven','dragon'].includes(saved.backDesign)) backDesign = saved.backDesign;
 } catch {
-  run = {deck:shuffle(true), moves:[], rules:'custom'};
+  run = {deck:shuffle(), moves:[], rules:'custom'};
   state = start(run.deck, run.rules);
 }
 

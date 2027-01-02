@@ -24,16 +24,13 @@ export function card(id) {
 export const pack = Object.keys(suits).flatMap(suit =>
   Array.from({length:'SC'.includes(suit) ? 13 : 9}, (_, i) => suit + (i + 2)));
 
-export function shuffle(firstRun = false) {
+export function shuffle() {
   const deck = [...pack];
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
   }
-  // Teach the four suits together, with a safe weapon → monster → potion opening.
-  const opening = firstRun ? ['S11', 'D7', 'C6', 'H5'] :
-    Object.keys(suits).map(suit => deck.find(id => id[0] === suit));
-  return [...opening, ...deck.filter(id => !opening.includes(id))];
+  return deck;
 }
 
 export function start(deck, rules = 'custom') {
