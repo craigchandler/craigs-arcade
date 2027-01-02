@@ -21,7 +21,36 @@ section div{width:49%}
 section div+div{border-left:1px solid #ffffff38;color:#ffd36c}
 small{display:block;font-size:max(11px,2.7cqw);letter-spacing:.18em;margin-bottom:4px}
 #board,footer,dialog{background:#171433;border:2px solid #7965ad;border-radius:4cqw;box-shadow:0 6px #100d29,0 14px 32px #08062666,inset 0 2px #ffffff18}
-#board{display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);aspect-ratio:1;padding:2cqw;gap:.75cqw;touch-action:none}
+#field{position:relative}
+#board,#effects{display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);aspect-ratio:1;padding:2cqw;gap:.75cqw;touch-action:none}
+#effects{position:absolute;inset:0;pointer-events:none;border:2px solid transparent;overflow:clip}
+.burst{position:relative}
+.burst:before{content:"";position:absolute;inset:0;border-radius:1.25cqw;background:var(--c);animation:pop .22s var(--delay) both}
+.burst b{position:absolute;left:38%;top:38%;width:24%;height:24%;border-radius:20%;background:var(--c);box-shadow:inset 0 .5cqw #fff9,0 .4cqw var(--s);animation:scatter .52s var(--delay) ease-out both}
+.burst b:last-child{background:#fff8cb;box-shadow:none;clip-path:polygon(50% 0,65% 35%,100% 50%,65% 65%,50% 100%,35% 65%,0 50%,35% 35%)}
+.reward{position:absolute;left:50%;white-space:nowrap;text-align:center;font-size:5cqw;font-weight:1000;line-height:1.14;color:#68ffe0;text-shadow:0 .5cqw #322064,0 0 1.5cqw #120b36;-webkit-text-stroke:1.1cqw #180f3f;paint-order:stroke fill;animation:reward 1.2s both}
+.reward strong{display:block;color:#ffdb68;font-size:7.4cqw;font-weight:1000}
+@keyframes pop{
+ 0%{transform:scale(1)}
+ 35%{transform:scale(1.1);background:white;box-shadow:0 0 4cqw var(--c)}
+ 100%{transform:scale(0);opacity:0}
+}
+@keyframes scatter{
+ 0%,10%{transform:rotate(var(--angle)) translateY(0) scale(0)}
+ 35%{transform:rotate(var(--angle)) translateY(6cqw) rotate(60deg);opacity:1}
+ 100%{transform:translateY(6cqw) rotate(var(--angle)) translateY(var(--range)) rotate(210deg) scale(.3);opacity:0}
+}
+@keyframes reward{
+ 0%{opacity:0;transform:translate(-50%,0) scale(.65)}
+ 18%{opacity:1;transform:translate(-50%,-50%) scale(1.12)}
+ 32%,78%{opacity:1;transform:translate(-50%,-50%)}
+ 100%{opacity:0;transform:translate(-50%,-95%)}
+}
+@keyframes dismiss{from{opacity:1}to{opacity:0}}
+@media(prefers-reduced-motion:reduce){
+ .burst{display:none}
+ .reward{animation:dismiss .15s 1.05s both;transform:translate(-50%,-50%)}
+}
 i{display:block;background:#2b2750;border-radius:1.25cqw;box-shadow:inset 0 2px 3px #09042288}
 [data-c="1"]{--c:#ff637c;--s:#b42758}
 [data-c="2"]{--c:#35ecc3;--s:#088e92}
@@ -51,13 +80,16 @@ h2{margin:0 0 14px}
 [hidden]{display:none}
 @media(orientation:landscape) and (max-height:600px){
 main{width:min(55vw,91dvh);margin-right:36vw;gap:0}
-#board{grid-area:1/1}
+#field{grid-area:1/1}
 aside{position:fixed;left:61%;width:34vw;top:6%;height:88%;display:flex;flex-direction:column;justify-content:space-around;container-type:inline-size}
 }
 @media(orientation:portrait),(min-height:601px){aside{display:contents}header{order:-2}section{order:-1}}
 </style>
 <main>
-<div id="board" aria-label="8 by 8 board"></div>
+<div id="field">
+ <div id="board" aria-label="8 by 8 board"></div>
+ <div id="effects" role="status"></div>
+</div>
 <div id="ghost" aria-hidden="true" hidden></div>
 <aside>
 <header><button id="help" aria-label="How to play">?</button><h1>BLOCK <em>BLOOM</em></h1><button id="pause" aria-label="Pause">❚❚</button></header>
@@ -70,6 +102,7 @@ aside{position:fixed;left:61%;width:34vw;top:6%;height:88%;display:flex;flex-dir
 <script>
 const $=s=>document.querySelector(s)
 const board=$('#board'), tray=$('footer'), menu=$('dialog'), ghost=$('#ghost')
+const effects=$('#effects')
 const tiles=Array.from({length:64},()=>board.appendChild(document.createElement('i')))
 const key='block-bloom:v1:best'
 let best=0
@@ -88,8 +121,9 @@ function deal(){
  return Array.from({length:3},()=>piece(shapes[roll(shapes.length)],1+roll(5),roll(4)))
 }
 function start(){
+ effects.replaceChildren()
  grid=Array(64).fill(0)
- hand=[piece('111',2),piece('01/01/11',3),piece('111/010',4)]
+ hand=deal()
  score=0;over=false;selected=drag=null
  render()
 }
@@ -147,23 +181,48 @@ function render(){
 }
 function select(i){
  selected=i
+ if(i!==null)effects.replaceChildren()
  Array.from(tray.children,(el,k)=>el.classList.toggle('selected',i===k))
  $('#tip').textContent=i===null?'Drag a piece or tap to place':'Tap the board to place your piece'
  paint()
+}
+function celebrate(clear,count,linePoints,bonus,origin){
+ // Scatter the original block colours without consuming random deals.
+ for(const i of clear){
+  const x=i%8,y=i>>3
+  const burst=effects.appendChild(document.createElement('div'))
+  burst.className='burst'
+  burst.dataset.c=grid[i]
+  burst.style.gridArea=(y+1)+' / '+(x+1)
+  burst.style.setProperty('--delay',Math.hypot(x-origin%8,y-(origin>>3))*16+'ms')
+  for(let k=0;k<4;k++){
+   const chip=burst.appendChild(document.createElement('b'))
+   chip.style.setProperty('--angle',(i*137+k*90)%360+'deg')
+   chip.style.setProperty('--range',12+(i+k)%5+(bonus?4:0)+'cqw')
+  }
+ }
+ const label=effects.appendChild(document.createElement('div'))
+ label.className='reward'
+ label.style.top=origin<32?'73%':'27%'
+ label.textContent=count+(count===1?' LINE':' LINES')+'  +'+linePoints
+ if(bonus)label.appendChild(document.createElement('strong')).textContent='+'+bonus+' BONUS'
+ label.onanimationend=()=>effects.replaceChildren()
 }
 function place(ids){
  if(!ids||over)return
  ids.forEach(i=>grid[i]=hand[selected].c)
  hand[selected]=null
  const {clear,count}=lines(grid)
- clear.forEach(i=>{
-  grid[i]=0
-  tiles[i].animate([{background:'#fff',transform:'scale(1.12)'},{transform:'scale(.45)',opacity:0}],280)
- })
- score+=ids.length+count*count*10
+ const linePoints=count*10
+ const bonus=count>1?linePoints*(count-1):0
+ const earned=ids.length+linePoints+bonus
+ if(count)celebrate(clear,count,linePoints,bonus,ids[0])
+ for(const i of clear)grid[i]=0
+ score+=earned
  if(score>best){best=score;try{localStorage.setItem(key,best)}catch{}}
  if(!hand.some(Boolean))hand=deal()
  render()
+ if(count)$('#tip').textContent='+'+earned+' points'+(bonus?' · '+bonus+' bonus included':'')
  over=!hand.some(p=>p&&tiles.some((_,i)=>fit(p,i%8,i>>3)))
  if(over)show('Game over','No pieces fit. You scored '+score+' points.')
 }
@@ -242,7 +301,7 @@ function show(title,msg){
  menu.showModal()
 }
 $('#pause').onclick=()=>show('Paused','Score · '+score)
-$('#help').onclick=()=>show('How to play','Drag a piece and lift your finger to fill the outlined squares. Red crosses mean the piece won’t fit. You can also select a piece and tap where its centre should go. Fill rows or columns to clear them. Use all three pieces for a new set. The round ends when none fit. Earn one point per square and 10 times the number of lines squared per move.')
+$('#help').onclick=()=>show('How to play','Drag a piece and lift to fill the outlined squares, or select a piece and tap the board. Red crosses mean it won’t fit. Use all three for a fresh set. The round ends when none fit. Earn 1 point per square. Each full row or column earns 10 points, multiplied by the number of lines cleared together. Two lines earn 40 points and three earn 90.')
 menu.oncancel=e=>{if(over)e.preventDefault()}
 $('#resume').onclick=()=>menu.close()
 $('#restart').onclick=()=>{menu.close();start()}
